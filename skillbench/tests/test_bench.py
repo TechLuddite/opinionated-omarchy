@@ -712,8 +712,12 @@ def test_typed_transcript_from_pi_gives_what_was_said_typed_and_spent():
                                         "content": [{"type": "text", "text": "Done."}],
                                         "usage": {"input": 20, "cacheRead": 0, "output": 4}}},
     ]
-    said, tin, tout, asked = runner._parse_typed_transcript(
+    said, tin, tout, asked, failure = runner._parse_typed_transcript(
         "pi", "\n".join(json.dumps(x) for x in lines))
+    assert failure is None
+    lines.append({"type": "message", "message": {"role": "assistant", "stopReason": "error",
+                                                  "errorMessage": "ECONNREFUSED", "content": []}})
+    assert runner._parse_typed_transcript("pi", "\n".join(json.dumps(x) for x in lines))[4] == "ECONNREFUSED"
     assert said == "Done."                  # tool output is not what the agent said
     assert (tin, tout) == (35, 7)
     assert asked == "do  the thing"
@@ -730,7 +734,7 @@ def test_typed_transcript_from_opencode_gives_what_was_said_typed_and_spent():
                    {"type": "tool", "name": "bash", "state": {"output": {"text": "tool noise"}}}]},
                {"type": "assistant", "finish": "stop", "content": [{"type": "text", "text": "Done."}]},
                {"type": "idle", "outcome": "succeeded"}]}
-    said, tin, tout, asked = runner._parse_typed_transcript("opencode", json.dumps(doc))
+    said, tin, tout, asked, _ = runner._parse_typed_transcript("opencode", json.dumps(doc))
     assert said == "Done."
     assert (tin, tout) == (150, 9)
     assert asked == "do the thing"
@@ -738,7 +742,7 @@ def test_typed_transcript_from_opencode_gives_what_was_said_typed_and_spent():
 
 def test_an_unparseable_typed_transcript_is_kept_and_claims_no_tokens():
     from app import runner
-    assert runner._parse_typed_transcript("opencode", "not json") == ("not json", None, None, None)
+    assert runner._parse_typed_transcript("opencode", "not json") == ("not json", None, None, None, None)
 
 
 def test_typed_pi_never_discovers_installed_skills_on_either_arm():

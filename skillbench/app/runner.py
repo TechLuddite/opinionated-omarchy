@@ -558,13 +558,18 @@ def _texts(node):
 
 
 def _parse_typed_transcript(agent, raw):
-    """-> (assistant_text, prompt_tokens, completion_tokens, user_text) from a session record.
+    """-> (assistant_text, prompt_tokens, completion_tokens, user_text, failure) from a session record.
+
+    `failure` is the harness's own error for a turn that ended in one, or None. pi records
+    a model server it could not reach as an assistant message with stopReason "error",
+    which is a finished turn to the done probe. Run 78 recorded three such cases as "ok"
+    with empty output while the model server was down.
 
     The text is what the agent SAID, joined across turns, so the chat lane's prose checks
     grade the same thing they grade from a headless run. Tool calls and tool output are
     left out on purpose. Token counts are None when the record has none.
     """
-    said, asked, tin, tout = [], [], 0, 0
+    said, asked, tin, tout, failure = [], [], 0, 0, None
     try:
         if agent == "opencode":
             doc = json.loads(raw)
@@ -592,6 +597,8 @@ def _parse_typed_transcript(agent, raw):
                     asked.extend([c] if isinstance(c, str) else _texts(c))
                 if msg.get("role") != "assistant":
                     continue
+                if msg.get("stopReason") == "error":
+                    failure = str(msg.get("errorMessage") or msg.get("error") or "the harness reported an error")[:200]
                 for part in msg.get("content") or []:
                     if isinstance(part, dict) and part.get("type") == "text" and part.get("text", "").strip():
                         said.append(part["text"])
@@ -599,8 +606,8 @@ def _parse_typed_transcript(agent, raw):
                 tin += (u.get("input") or 0) + (u.get("cacheRead") or 0)
                 tout += u.get("output") or 0
     except (ValueError, AttributeError):
-        return raw, None, None, None      # unparseable: keep the raw record as the output
-    return "\n\n".join(said), tin or None, tout or None, " ".join(asked)
+        return raw, None, None, None, None    # unparseable: keep the raw record as the output
+    return "\n\n".join(said), tin or None, tout or None, " ".join(asked), failure
 
 
 async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill_files, params):
@@ -661,12 +668,14 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         # The window stays open. run_typed() closes it when this VM's next case starts,
         # so between turns each VM shows its last case and not an empty desktop.
 
-        output, tin, tout, asked = _parse_typed_transcript(agent, raw or "")
+        output, tin, tout, asked, failure = _parse_typed_transcript(agent, raw or "")
         post = await vmchecks.run_post(machine, task) if task.get("post") else []
         # The harness's own record of the user's message is the proof of what was typed.
         # A prompt that arrived altered is a different question, so the case is an
         # error and not a score.
         error = f"agent exceeded {limit:.0f}s" if timed_out else None
+        if failure:
+            error = f"{agent} ended the turn with an error: {failure}"
         if asked is not None and " ".join(asked.split()) != " ".join(task["prompt"].split()):
             error = ("the typed prompt did not arrive intact; the harness recorded: "
                      + " ".join(asked.split())[:200])
