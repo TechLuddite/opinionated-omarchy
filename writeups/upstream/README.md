@@ -12,6 +12,9 @@ Conventions:
   Pacific time, which is why a few differ by a day: 08 and 09 went out on 2026-10-20 UTC, which the
   journal records as 2026-10-19. The Decided, Retracted and First seen dates in sections 3 to 5
   come from the journal and are Pacific time.
+- Scope is this project. Upstream work is kept with the project the discovery came from, so
+  posts from the same account that came out of other projects are not listed here, even on the
+  same upstream repository.
 - Ids are permanent. A row is never deleted. A candidate that resolves keeps its id and its row,
   and its Outcome names where it went.
 - "Checked" is the date someone last read the thread with `gh api`.
