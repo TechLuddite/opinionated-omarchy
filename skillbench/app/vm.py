@@ -326,7 +326,10 @@ class VM:
             "timeout 8 hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })' >/dev/null 2>&1; true",
             timeout=40)
         await self.run(
-            SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; wtype -k Escape; sleep 0.3; "
+            # Notifications too: 4.6 raises "Switch to Google Chrome?" at every login,
+            # and it sits over the top right corner of the harness window.
+            SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; "
+            "omarchy-shell -q notifications dismissAll; wtype -k Escape; sleep 0.3; "
             "for a in $(hyprctl -j clients | jq -r '.[].address'); do "
             "hyprctl dispatch \"hl.dsp.window.close({ window = \\\"address:$a\\\" })\" "
             ">/dev/null 2>&1; done; sleep 1; true", timeout=40)
@@ -418,7 +421,27 @@ class VM:
                 raise VMError(f"{self.name}: Hyprland stopped answering during the case")
         await self.run(SESSION_ENV + f"timeout 15 grim {shlex.quote(posixpath.join(work, 'final.png'))}",
                        timeout=30)
+        if timed_out:
+            await self.halt_harness()
         return timed_out
+
+    async def halt_harness(self):
+        """Stop a harness that ran out of time, and leave its window on screen.
+
+        The window stays open between turns so a watcher sees the last case. A harness
+        that hit the time limit has not finished its turn, though: in run 89 a pi
+        session on test2 kept calling tools for minutes after its case was recorded as
+        a timeout, and shared the model's one slot with the next case on test1. Escape
+        aborts the turn in pi and in opencode, which also closes the request to the
+        model. SIGSTOP on everything in the terminal's session is the backstop, so
+        nothing in it can start another request.
+        """
+        await self.run(
+            SESSION_ENV + f"hyprctl dispatch 'hl.dsp.focus({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+            ">/dev/null 2>&1; sleep 0.3; wtype -k Escape; sleep 2; "
+            f"fp=$(timeout 5 hyprctl -j clients | jq -r '.[]|select(.class==\"{HARNESS_APP_ID}\")|.pid' | head -1); "
+            "[ -n \"$fp\" ] && for s in $(pgrep -P \"$fp\"); do pkill -STOP -s \"$s\"; done; true",
+            timeout=40)
 
     # ------------------------------------------------------------- isolation
 
