@@ -452,7 +452,14 @@ def _endpoint(model, host):
     return "ollama", f"http://{host}:11434/v1", None
 
 
-def _typed_pi(model, skill_dir, work, ollama_host=None):
+# Where Omarchy keeps the skills it ships, and a one-line fingerprint of them.
+STOCK_SKILLS = "/usr/share/omarchy/default/agents/skills"
+STOCK_FINGERPRINT = (
+    f"cd {STOCK_SKILLS} && echo \"$(pacman -Q omarchy | cut -d' ' -f2) "
+    "$(ls | tr '\\n' ',') $(find . -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)\"")
+
+
+def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive pi."""
     tag = shlex.quote(model)
     models_json = "~/.pi/agent/models.json"
@@ -475,9 +482,13 @@ def _typed_pi(model, skill_dir, work, ollama_host=None):
     # --offline stops pi's startup network work, which includes updating itself. The
     # VMs' pi went from 1.5.1 to 1.7.0 during the first day of typed runs.
     argv = ["pi", "--offline", "--provider", prov, "--model", tag, "--thinking", "off",
-            "--session-dir", shlex.quote(f"{work}/session"), "--no-skills"]
-    if skill_dir:
-        argv += ["--skill", shlex.quote(skill_dir)]
+            "--session-dir", shlex.quote(f"{work}/session")]
+    if stock:
+        pass            # discovery on: pi loads what Omarchy linked into ~/.pi/agent/skills
+    else:
+        argv += ["--no-skills"]
+        if skill_dir:
+            argv += ["--skill", shlex.quote(skill_dir)]
     launch = 'cd "$HOME" && ' + " ".join(argv)
     session = f"$(find {shlex.quote(work)}/session -name '*.jsonl' 2>/dev/null | head -1)"
     done = (f'f="{session}"; [ -n "$f" ] && tail -n 1 "$f" | jq -e \'.type == "message" '
@@ -485,7 +496,7 @@ def _typed_pi(model, skill_dir, work, ollama_host=None):
     return prepare, launch, done, f'cat "{session}"'
 
 
-def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None):
+def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None, stock=False):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive opencode."""
     entry = {"name": model}
     if num_ctx:
@@ -508,7 +519,12 @@ def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None):
         "rm -rf ~/.agents/skills ~/.claude/skills",
         "mkdir -p ~/.agents/skills ~/.claude/skills",
     ]
-    if skill_dir:
+    if stock:
+        # Put back the links Omarchy's own install makes, for every skill it ships.
+        parts.append(f"for d in {STOCK_SKILLS}/*/; do n=$(basename \"$d\"); "
+                     "ln -sfn \"${d%/}\" ~/.agents/skills/$n; "
+                     "ln -sfn \"${d%/}\" ~/.claude/skills/$n; done")
+    elif skill_dir:
         name = variant.split(":", 1)[-1].split("+", 1)[0].replace("-full", "") or "skill"
         parts.append(f"ln -sfn {shlex.quote(skill_dir)} ~/.agents/skills/{shlex.quote(name)}")
     # opencode's session store is removed, so the TUI opens with no earlier case as a
@@ -615,14 +631,18 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
                 raise vm.VMError(f"seed failed (exit {rc}): {out.strip()[:300]}")
 
         skill_dir = await machine.deliver_skill(variant, skill_files)
+        stock = variant == spec.STOCK
+        if stock:
+            _, fp = await machine.run(STOCK_FINGERPRINT, timeout=60)
+            request["stock_skills"] = fp.strip()[:200]
         await machine.run(f"mkdir -p {shlex.quote(work)}", timeout=30)
         if agent == "opencode":
             ctx = _endpoint(model, None)[2] or await _num_ctx(model)
             prepare, launch, done, transcript = _typed_opencode(
-                model, skill_dir, work, variant, ctx, machine.ollama_host)
+                model, skill_dir, work, variant, ctx, machine.ollama_host, stock)
         elif agent == "pi":
             prepare, launch, done, transcript = _typed_pi(model, skill_dir, work,
-                                                          machine.ollama_host)
+                                                          machine.ollama_host, stock)
         else:
             raise vm.VMError(f"{machine.name}: no typed driver for agent {agent!r}")
         await machine.check(prepare, timeout=90)

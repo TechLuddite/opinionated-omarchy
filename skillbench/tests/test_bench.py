@@ -768,3 +768,14 @@ def test_a_vm_can_be_pinned_to_one_model(monkeypatch):
     monkeypatch.setattr(vm, "VM_MODELS", {"a": "inkling-2-mini-64k"})
     pool = vm.Pool("a=1.2.3.4:pi:none, b=5.6.7.8:pi:none")
     assert [(v.name, v.model) for v in pool.vms] == [("a", "inkling-2-mini-64k"), ("b", None)]
+
+
+def test_the_stock_variant_delivers_no_bundle_and_leaves_discovery_on():
+    from app import runner
+    assert spec.parse_variant("stock") == []
+    _, launch, _, _ = runner._typed_pi("m", None, "/tmp/skillbench/t-0", None, stock=True)
+    assert "--no-skills" not in launch and "--skill " not in launch
+    _, bare, _, _ = runner._typed_pi("m", None, "/tmp/skillbench/t-0", None)
+    assert "--no-skills" in bare            # 'none' still switches discovery off
+    prepare, _, _, _ = runner._typed_opencode("m", None, "/tmp/skillbench/t-0", "stock", None, None, stock=True)
+    assert runner.STOCK_SKILLS in prepare
