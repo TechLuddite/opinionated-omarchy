@@ -304,6 +304,22 @@ stuck, which fits a halt more than a slow load. Next: boot with `quiet` off and 
 console to see whether the kernel starts at all, then check the tracker fresh. The disk and
 `test5` are kept, shut off.
 
+**The boot failure was ours, not the release candidate's (2026-12-01, 09:50).** With
+`quiet: no` in `limine.conf`, the "hung" VM shows what it was doing: `WARNING: Blake2b hash for
+URI 'boot():/EFI/Linux/omarchy_linux-omarchy.efi' does not match! Press Y to continue`.
+Pressing Y boots it, on 4.6.0rc2-1 with kernel 7.3.6-5 and seven skills.
+
+The cause is `tools/clone-test-vm.sh`, which gave each clone a new machine id. Omarchy's boot
+entries are keyed by machine id, so a clone kept the source's entry as the default. The first
+kernel update then wrote new kernel images to the same paths while that stale entry still
+carried the old image's hash. Every earlier note in this entry that suspects 4.6.0-rc2 is
+superseded by this one, and nothing was reported upstream. The clone script no longer changes
+the machine id.
+
+One thing in it may still be worth raising, after a fresh look at the tracker: with
+`quiet: yes`, Limine's hash-mismatch prompt is invisible, so a machine waiting for a keypress
+looks dead at the firmware.
+
 **Open, in the order I would take them.**
 
 0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state

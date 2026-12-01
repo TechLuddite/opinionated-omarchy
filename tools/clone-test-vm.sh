@@ -12,9 +12,19 @@
 # VMs are compared against each other.
 #
 # The clone gets its own domain name, UUID, MAC address, NVRAM file and VNC
-# port (5900 + number). Once it is up, the script gives it its own hostname,
-# machine id and ssh host keys, then reboots it. Until that last step the clone
-# answers to the source's hostname, so it is found by MAC address, never by name.
+# port (5900 + number). Once it is up, the script gives it its own hostname and
+# ssh host keys, then reboots it.
+#
+# The machine id is NOT changed, on purpose. Omarchy's boot entries in
+# /boot/limine.conf are keyed by machine id. A clone with a new id keeps the
+# source's entry as the default, and the first kernel update then writes new
+# kernel images under the same paths while that stale entry still carries the
+# old image's hash. Limine stops at "hash does not match, press Y", and with
+# `quiet: yes` the prompt is invisible, so the VM looks hung at the firmware.
+# Two VMs were lost to this on 2026-11-30 before the cause was found.
+#
+# Until the rename the clone answers to the source's hostname, so it is found by
+# MAC address, never by name.
 #
 # The source VM does not need to be shut off: the golden image is read, not the
 # live disk. The source's NVRAM file is copied as it stands.
@@ -78,11 +88,9 @@ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERRO
   set -e
   sudo hostnamectl set-hostname $new_vm
   sudo sed -i 's/$src_vm/$new_vm/g' /etc/hosts
-  sudo rm -f /etc/machine-id /var/lib/dbus/machine-id
-  sudo systemd-machine-id-setup >/dev/null
   sudo rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
   sudo ssh-keygen -A >/dev/null
   sudo systemctl reboot
 " || true
-echo "$new_vm renamed and rebooting. Its address may change with the new machine id:"
+echo "$new_vm renamed and rebooting. Find its address with:"
 echo "  sudo virsh net-dhcp-leases default | grep $mac"
