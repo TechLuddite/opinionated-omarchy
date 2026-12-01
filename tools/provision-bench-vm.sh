@@ -127,6 +127,13 @@ Session=hyprland-uwsm.desktop
 Relogin=true
 EOF
 
+# Omarchy 4.6 replaces SDDM with greetd and its own greeter, and the SDDM file above is
+# then ignored: a VM updated to 4.6.0-rc2 sat at the login screen with no session. The
+# release's own command sets autologin there. It is absent on 4.5 and earlier.
+if command -v omarchy-system-login >/dev/null 2>&1; then
+  sudo omarchy-system-login "$USER" --autologin >/dev/null
+fi
+
 sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1
 
 sudo mkdir -p /etc/systemd/logind.conf.d

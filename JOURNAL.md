@@ -320,6 +320,17 @@ One thing in it may still be worth raising, after a fresh look at the tracker: w
 `quiet: yes`, Limine's hash-mismatch prompt is invisible, so a machine waiting for a keypress
 looks dead at the firmware.
 
+**test1 is on 4.6.0-rc2 and the golden images are being rebuilt from it (2026-12-01, 10:20).**
+The update needed three things beyond the command itself. A mirror timeout aborted the first
+run after the packages were upgraded, and a second run finished it. `omarchy-channel-set rc`
+starts an update of its own, so a second `omarchy update -y` beside it exits at once and the
+reboot prompt belongs to the first. And 4.6.0 replaces SDDM with greetd, so the bench's SDDM
+autologin file is ignored and the VM sat at the login screen until
+`omarchy-system-login techluddite --autologin` was run. `tools/provision-bench-vm.sh` now does
+that when the command exists. The typed driver was then checked on the new shell with no model:
+a test string typed into a floating terminal arrived exactly. test1 runs kernel 7.3.6-5 with
+seven skills, pi 1.7.0 and opencode 2.4.3.
+
 **Open, in the order I would take them.**
 
 0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
