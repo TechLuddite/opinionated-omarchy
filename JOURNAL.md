@@ -284,6 +284,26 @@ power-on. The next step is to read what the update changed under `/boot`, and to
 disk on firmware without secure boot. Then check the tracker fresh before drafting
 anything for upstream.
 
+**Secure boot is ruled out too, and the boot partition shows what changed (2026-12-01, 04:20).**
+The kept test5 disk was started on firmware without secure boot and with fresh NVRAM. It was
+picked up through the fallback path as `UEFI Misc Device` and stopped in the same way, with
+nothing after the firmware's "starting" line. Mounted read-only, its boot partition differs
+from a working 4.5.0-3 one in these ways:
+
+| | 4.5.0-3 (test3, boots) | 4.6.0rc2-1 (test5, does not) |
+| --- | --- | --- |
+| `EFI/Linux/omarchy_linux-omarchy.efi` | 45,266,944 bytes | 93,885,952 bytes |
+| `EFI/Linux/omarchy_linux.efi` | 42,444,288 bytes | 91,096,064 bytes |
+| `EFI/limine/limine_x64.efi` | 385,024 bytes | 405,504 bytes, a different build |
+| `loader/credentials/omarchy-splash.cred` | absent | present |
+| `limine.conf` | 7,909 bytes | 11,235 bytes, `default_entry: 2`, `quiet: yes` |
+
+So the update doubles both unified kernel images, ships a new Limine and adds a boot splash
+credential. Which of those stops the boot is not established. The VM used almost no CPU while
+stuck, which fits a halt more than a slow load. Next: boot with `quiet` off and a serial
+console to see whether the kernel starts at all, then check the tracker fresh. The disk and
+`test5` are kept, shut off.
+
 **Open, in the order I would take them.**
 
 0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
