@@ -70,7 +70,7 @@ services:
       # rebuild -- `sudo virsh net-dhcp-leases default` is the source of truth.
       # A `:agent:variant` suffix pins an arm to a VM for typed runs (params.input:
       # "typed"). Headless agentic runs ignore the suffix and use every VM listed.
-      SB_VMS: "test1=192.168.122.177:pi:none,test2=192.168.122.112:pi:skill:omarchy,test3=192.168.122.174:pi:none,test4=172.20.20.85:pi:skill:omarchy"
+      SB_VMS: "test1=192.168.122.177:pi:none,test2=192.168.122.112:pi:stock,test3=192.168.122.174:pi:none,test4=172.20.20.85:pi:stock"
       # Tasks a typed run leaves out because they lock or blank the screen. See
       # TYPED_SKIP_TASKS in app/runner.py.
       SB_TYPED_SKIP_TASKS: "idle-lock-not-hypridle"

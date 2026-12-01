@@ -254,6 +254,23 @@ before it is a record, and the upstream value bar before anything is posted:
 - A frozen Hyprland still answers `hyprctl version` and hangs on `hyprctl monitors`.
 
 
+**The first move to the release candidate did not boot (2026-11-30, late).** The operator wants
+the VMs on the `rc` channel, to test all seven skills v4.6.0-rc2 ships and to find problems
+before a release does. test3 went first as the canary: `omarchy-channel-set rc`, then
+`omarchy update -y`. The packages installed, `pacman -Q omarchy` read `4.6.0rc2-1` and the seven
+skills were on disk. The update was sitting in its last step, `omarchy-update-restart
+--reboot-only`, when I rebooted the VM myself. It then stopped at the firmware line
+`BdsDxe: starting Boot0003 "Limine"` with almost no CPU use and no network, and stayed there.
+
+What is known and what is not. The disk is kept as
+`test3-4.6.0rc2-boot-hang-2026-11-30.qcow2`. test3 is reset to its 4.5.0-3 golden image and the
+other three VMs were never moved. It is not known whether 4.6.0-rc2 breaks boot on this kind of
+VM, or whether rebooting during the update's last step did. The next step is to repeat the
+update on a clone and let it finish and reboot by itself, then compare. Nothing here is fit to
+report upstream until that is done.
+
+**Open, in the order I would take them.**
+
 0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
    directory, before running more repeats.
 
