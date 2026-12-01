@@ -60,24 +60,49 @@ class VMError(RuntimeError):
 
 
 def _parse_targets(raw):
-    """'test1=192.168.122.177,test2=192.168.122.112' -> [(name, host), ...]"""
+    """'test1=192.168.122.177,test2=192.168.122.112:pi:skill:omarchy' -> [(name, host, agent, variant), ...]
+
+    The optional `:agent:variant` suffix pins an arm to a machine for the typed lane
+    (see VM.run_typed): that VM always runs that harness with that skill variant. The
+    variant may itself contain a colon, so only the first two are separators. A bare
+    `name=host` carries no arm and is what the headless lane has always used.
+    """
     out = []
     for chunk in (raw or "").split(","):
         chunk = chunk.strip()
         if not chunk:
             continue
-        name, _, host = chunk.partition("=")
-        if not host:
-            raise VMError(f"malformed SB_VMS entry {chunk!r}; want name=host")
-        out.append((name.strip(), host.strip()))
+        name, _, rest = chunk.partition("=")
+        if not rest:
+            raise VMError(f"malformed SB_VMS entry {chunk!r}; want name=host[:agent:variant]")
+        host, _, arm = rest.strip().partition(":")
+        agent, _, variant = arm.partition(":")
+        if arm and not (agent and variant):
+            raise VMError(f"malformed SB_VMS entry {chunk!r}; an arm needs both agent and variant")
+        out.append((name.strip(), host.strip(), agent or None, variant or None))
     return out
 
 
+# The terminal the typed lane opens on a VM's desktop. Matched by app id, never by
+# title: pi retitles its window to "π - <user>" and opencode to its session title.
+HARNESS_APP_ID = "sb-harness"
+
+# What a command needs to reach the VM's graphical session from ssh. None of it is in
+# a login shell's environment, because the session belongs to a different process tree.
+SESSION_ENV = (
+    "export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 "
+    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus; "
+    "export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t \"$XDG_RUNTIME_DIR/hypr\" | head -1); "
+)
+
+
 class VM:
-    def __init__(self, name, host, user=SSH_USER):
+    def __init__(self, name, host, user=SSH_USER, agent=None, variant=None):
         self.name = name
         self.host = host
         self.user = user
+        self.agent = agent              # typed lane only: the harness this VM runs
+        self.variant = variant          # typed lane only: the skill variant it runs
 
     def __repr__(self):
         return f"<VM {self.name} {self.host}>"
@@ -204,6 +229,106 @@ class VM:
             f"cat {shlex.quote(posixpath.join(work, 'output.log'))} 2>/dev/null", timeout=60)
         return 124, output, True
 
+    # ------------------------------------------------------------- the typed lane
+
+    async def fetch(self, remote_path, local_path):
+        """Copy one file off the VM, bytes intact. -> True when it arrived non-empty."""
+        argv = ["ssh", *SSH_OPTS, f"{self.user}@{self.host}", f"cat {shlex.quote(remote_path)}"]
+        proc = await asyncio.create_subprocess_exec(
+            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        data, _ = await proc.communicate()
+        if proc.returncode != 0 or not data:
+            return False
+        os.makedirs(os.path.dirname(local_path), exist_ok=True)
+        with open(local_path, "wb") as f:
+            f.write(data)
+        return True
+
+    async def _harness_focused(self):
+        _, out = await self.run(
+            SESSION_ENV + f"hyprctl dispatch 'hl.dsp.focus({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+            ">/dev/null 2>&1; sleep 0.4; hyprctl -j activewindow | jq -r .class", timeout=20)
+        return out.strip().splitlines()[-1:] == [HARNESS_APP_ID]
+
+    async def close_harness(self):
+        await self.run(
+            SESSION_ENV + f"hyprctl dispatch 'hl.dsp.window.close({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+            ">/dev/null 2>&1; true", timeout=20)
+
+    async def run_typed(self, window, launch, prompt, done_probe, timeout,
+                        startup=10, poll=4):
+        """Run one case the way a person would. -> timed_out.
+
+        Opens the harness's own interactive TUI in a floating terminal on the VM's
+        desktop, TYPES the prompt into it as keystrokes, presses Return, and waits for
+        the harness's session record to say the turn is over. Nothing is passed on a
+        command line and nothing runs headless, so the agent meets what a user meets:
+        its real startup, its real permission model, its real working directory.
+
+        `launch` is the shell command that starts the TUI. `done_probe` is a shell
+        command that exits 0 once the session record shows the agent idle. Both are the
+        caller's, because they are the only harness-specific parts.
+
+        Everything happens inside the guest over ssh (wtype, hyprctl, grim), for the
+        reason the module docstring gives for never touching libvirt.
+
+        The focus guard runs before the text and again before Return. Keystrokes go to
+        whatever holds focus, and a prompt typed into the wrong window is a case that
+        silently never ran. A failed guard raises, which records an error and not a
+        zero score.
+
+        The window is left open, and the next call closes it before opening its own.
+        A screenshot is written to <work>/final.png either way.
+        """
+        work = posixpath.join(REMOTE_ROOT, window)
+        await self.close_harness()
+        await self.put(posixpath.join(work, "harness.sh"),
+                       "#!/usr/bin/env bash\n" + launch + "\n", mode="755")
+        cls = f'class:^{HARNESS_APP_ID}$'
+        rc, out = await self.run(
+            SESSION_ENV +
+            f"setsid -f foot --app-id {HARNESS_APP_ID} -T {shlex.quote(window)} "
+            "-o font=monospace:size=12 --window-size-pixels=1160x706 "
+            f"bash -l {shlex.quote(posixpath.join(work, 'harness.sh'))} >/dev/null 2>&1; "
+            "sleep 2; "
+            f"hyprctl dispatch 'hl.dsp.window.float({{ action = \"on\", window = \"{cls}\" }})' >/dev/null; "
+            f"hyprctl dispatch 'hl.dsp.window.resize({{ x = 1160, y = 706, window = \"{cls}\" }})' >/dev/null; "
+            f"hyprctl dispatch 'hl.dsp.window.center({{ window = \"{cls}\" }})' >/dev/null",
+            timeout=40)
+        if rc != 0:
+            raise VMError(f"{self.name}: could not open the harness terminal: {out.strip()[:200]}")
+        await asyncio.sleep(startup)
+
+        if not await self._harness_focused():
+            raise VMError(f"{self.name}: the harness terminal is not focused; nothing was typed")
+        # One line: Return submits, so a newline inside the prompt would send half of it.
+        # The text goes to the VM as a FILE and reaches wtype as one argument. `wtype -`
+        # (stdin) is not usable: wtype 0.4 builds its keymap from the first chunk it
+        # reads, so every character that first appears later is silently dropped. A
+        # 260-character prompt arrived as "esole it. he lie configuration" for "Resolve
+        # it. The live configuration", at 12 ms and at 30 ms per key alike.
+        typed_path = posixpath.join(work, "typed.txt")
+        await self.put(typed_path, " ".join(prompt.split()))
+        rc, out = await self.run(
+            SESSION_ENV + f'wtype -d 12 -- "$(cat {shlex.quote(typed_path)})"', timeout=120)
+        if rc != 0:
+            raise VMError(f"{self.name}: wtype failed: {out.strip()[:200]}")
+        if not await self._harness_focused():
+            raise VMError(f"{self.name}: focus left the harness terminal before Return")
+        await self.run(SESSION_ENV + "wtype -k Return", timeout=20)
+
+        deadline = asyncio.get_event_loop().time() + timeout
+        timed_out = True
+        while asyncio.get_event_loop().time() < deadline:
+            await asyncio.sleep(poll)
+            code, _ = await self.run(done_probe, timeout=60)
+            if code == 0:
+                timed_out = False
+                break
+        await self.run(SESSION_ENV + f"grim {shlex.quote(posixpath.join(work, 'final.png'))}",
+                       timeout=30)
+        return timed_out
+
     # ------------------------------------------------------------- isolation
 
     def _baseline_tar(self):
@@ -230,6 +355,12 @@ class VM:
             f"cd $HOME && rm -rf {removals} && "
             f"tar -xf {shlex.quote(self._baseline_tar())} -C $HOME 2>/dev/null || true",
             timeout=180)
+        # Removing ~/.config/hypr, even for the instant before tar puts it back, makes
+        # Hyprland reload a config that is not there. It then sits in "emergency mode"
+        # with no binds registered and a red banner across the screen until something
+        # reloads it again. Nobody saw this while cases ran headless. The agent's
+        # machine was in that state for every case that restored .config/hypr.
+        await self.run(SESSION_ENV + "hyprctl reload >/dev/null 2>&1; true", timeout=30)
 
     # ------------------------------------------------------------- skills
 
@@ -254,7 +385,8 @@ class Pool:
 
     def __init__(self, targets=None):
         raw = os.environ.get("SB_VMS", "")
-        self.vms = [VM(n, h) for n, h in _parse_targets(targets if targets is not None else raw)]
+        self.vms = [VM(n, h, agent=a, variant=v)
+                    for n, h, a, v in _parse_targets(targets if targets is not None else raw)]
         self._free = None
         # VMs a case left unreachable. Held out of rotation rather than handed to the next
         # case, and reported so a run that lost machines says so instead of looking like a

@@ -55,6 +55,8 @@ TIMEOUT = float(os.environ.get("SB_TIMEOUT", "300"))
 # An agentic case is a whole agent session on a 4-vCPU VM talking to a local model. It
 # is minutes, not seconds, and a hung one must not hold a VM for the rest of the run.
 AGENT_TIMEOUT = float(os.environ.get("SB_AGENT_TIMEOUT", "600"))
+# Where the typed lane keeps the screenshot it takes at the end of every case.
+SHOTS_DIR = os.environ.get("SB_SHOTS", "/data/shots")
 # The Ollama host as the VM sees it: the libvirt bridge, not host.docker.internal.
 VM_OLLAMA_HOST = os.environ.get("SB_VM_OLLAMA_HOST", "192.168.122.1")
 
@@ -403,6 +405,244 @@ async def _one_agentic_case(pool, run_id, bench, task, model, variant, repeat_id
             pool.drain(machine)
 
 
+# ------------------------------------------------------------------ typed lane
+#
+# params.input == "typed" runs a bench the way a person would: each VM is pinned to one
+# harness and one skill variant (SB_VMS, `name=host:agent:variant`), the prompt is typed
+# into that harness's interactive TUI on the VM's desktop, and the VMs take turns. It
+# applies to every bench, chat and agentic alike, because a bench is a list of prompts
+# plus checks and nothing about typing a prompt depends on the lane.
+#
+# THE LOOP ORDER IS THE POINT. Model outermost, then task, then repeat, then VM. Ollama
+# holds one model (OLLAMA_MAX_LOADED_MODELS=1) and serves one request at a time, so one
+# case runs at a time and a model is loaded once for the whole suite. Running the VMs
+# concurrently was tried by hand on 2026-11-30: the four agents interleaved on the one
+# model, each lost its prompt cache to the others, and a case took nearly nine minutes.
+#
+# THE MODEL COLUMN CARRIES THE HARNESS. A case is recorded as `<tag>@<agent>`, so the
+# existing cell key (task, model, variant, repeat) stays unique and every consumer that
+# groups by model and compares variants, the UI, the export and lift_test.py, reports
+# lift per model per harness with no change.
+
+def _typed_pi(model, skill_dir, work):
+    """-> (prepare, launch, done_probe, transcript_cmd) for an interactive pi."""
+    tag = shlex.quote(model)
+    models_json = "~/.pi/agent/models.json"
+    # pi only offers a model its models.json declares. Idempotent, so a VM provisioned
+    # before a tag existed still gets it.
+    prepare = (
+        f"jq --arg m {tag} 'if any(.providers.ollama.models[]; .id == $m) then . "
+        f"else .providers.ollama.models += [{{id: $m}}] end' {models_json} > {models_json}.tmp "
+        f"&& mv {models_json}.tmp {models_json} && rm -rf {shlex.quote(work)}/session")
+    # --no-skills on BOTH arms: Omarchy links its own skills into ~/.pi/agent/skills, so
+    # discovery would hand the bare arm the skill and hand the skill arm two copies. The
+    # skill arm then loads exactly the pinned bundle with --skill.
+    argv = ["pi", "--provider", "ollama", "--model", tag, "--thinking", "off",
+            "--session-dir", shlex.quote(f"{work}/session"), "--no-skills"]
+    if skill_dir:
+        argv += ["--skill", shlex.quote(skill_dir)]
+    launch = 'cd "$HOME" && ' + " ".join(argv)
+    session = f"$(find {shlex.quote(work)}/session -name '*.jsonl' 2>/dev/null | head -1)"
+    done = (f'f="{session}"; [ -n "$f" ] && tail -n 1 "$f" | jq -e \'.type == "message" '
+            f'and .message.role == "assistant" and .message.stopReason != "toolUse"\' >/dev/null')
+    return prepare, launch, done, f'cat "{session}"'
+
+
+def _typed_opencode(model, skill_dir, work, variant, num_ctx):
+    """-> (prepare, launch, done_probe, transcript_cmd) for an interactive opencode."""
+    entry = {"name": model}
+    if num_ctx:
+        entry["limit"] = {"context": num_ctx, "output": 8192}
+    cfg = json.dumps({
+        "autoupdate": False, "model": f"ollama/{model}",
+        "permission": {"external_directory": {"*": "allow"}},
+        "provider": {"ollama": {
+            "npm": "@ai-sdk/openai-compatible", "name": "Ollama",
+            "options": {"baseURL": f"http://{VM_OLLAMA_HOST}:11434/v1"},
+            "models": {model: entry}}}}, separators=(",", ":"))
+    newest = ("opencode session list --standalone --format json -n 1 2>/dev/null"
+              " | jq -r '.[0].id // empty'")
+    parts = [
+        "mkdir -p ~/.config/opencode",
+        f"printf %s {shlex.quote(cfg)} > ~/.config/opencode/opencode.json",
+        # Both directories, where the headless command clears only the first: on
+        # Omarchy 4.5 the installed skills are also linked into ~/.claude/skills.
+        "rm -rf ~/.agents/skills ~/.claude/skills",
+        "mkdir -p ~/.agents/skills ~/.claude/skills",
+    ]
+    if skill_dir:
+        name = variant.split(":", 1)[-1].split("+", 1)[0].replace("-full", "") or "skill"
+        parts.append(f"ln -sfn {shlex.quote(skill_dir)} ~/.agents/skills/{shlex.quote(name)}")
+    # The session this case creates is found by being newer than the newest one before it.
+    parts.append(f'cd "$HOME" && {newest} > {shlex.quote(work)}/before')
+    prepare = " && ".join(parts)
+    # USR2 is ignored for the reason _opencode_command gives.
+    launch = "trap '' USR2\ncd \"$HOME\" && opencode --standalone"
+    ident = (f'cd "$HOME"; id="$({newest})"; [ -n "$id" ] && '
+             f'[ "$id" != "$(cat {shlex.quote(work)}/before)" ]')
+    done = (f"{ident} && opencode session export \"$id\" --standalone 2>/dev/null"
+            " | jq -e '.messages[-1].type == \"idle\"' >/dev/null")
+    transcript = f'{ident} && opencode session export "$id" --standalone 2>/dev/null'
+    return prepare, launch, done, transcript
+
+
+def _texts(node):
+    """Every string stored under a `text` key, in document order."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "text" and isinstance(v, str):
+                yield v
+            else:
+                yield from _texts(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _texts(v)
+
+
+def _parse_typed_transcript(agent, raw):
+    """-> (assistant_text, prompt_tokens, completion_tokens, user_text) from a session record.
+
+    The text is what the agent SAID, joined across turns, so the chat lane's prose checks
+    grade the same thing they grade from a headless run. Tool calls and tool output are
+    left out on purpose. Token counts are None when the record has none.
+    """
+    said, asked, tin, tout = [], [], 0, 0
+    try:
+        if agent == "opencode":
+            doc = json.loads(raw)
+            for m in doc.get("messages") or []:
+                if m.get("type") == "assistant":
+                    # Only `text` parts. An assistant message also carries `reasoning`
+                    # and `tool` parts, and tool parts hold command output under their
+                    # own `text` keys: run 58 recorded 125,813 characters of "speech"
+                    # for a case whose spoken text was under 5,000.
+                    said.extend(part["text"] for part in m.get("content") or []
+                                if isinstance(part, dict) and part.get("type") == "text"
+                                and (part.get("text") or "").strip())
+                elif m.get("type") == "user":
+                    asked.extend(_texts(m))
+            tok = (doc.get("info") or {}).get("tokens") or {}
+            tin = (tok.get("input") or 0) + ((tok.get("cache") or {}).get("read") or 0)
+            tout = tok.get("output") or 0
+        else:
+            for line in raw.splitlines():
+                if not line.strip():
+                    continue
+                msg = (json.loads(line).get("message") or {})
+                if msg.get("role") == "user":
+                    c = msg.get("content")
+                    asked.extend([c] if isinstance(c, str) else _texts(c))
+                if msg.get("role") != "assistant":
+                    continue
+                for part in msg.get("content") or []:
+                    if isinstance(part, dict) and part.get("type") == "text" and part.get("text", "").strip():
+                        said.append(part["text"])
+                u = msg.get("usage") or {}
+                tin += (u.get("input") or 0) + (u.get("cacheRead") or 0)
+                tout += u.get("output") or 0
+    except (ValueError, AttributeError):
+        return raw, None, None, None      # unparseable: keep the raw record as the output
+    return "\n\n".join(said), tin or None, tout or None, " ".join(asked)
+
+
+async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill_files, params):
+    """One case on one VM: reset, seed, type the prompt into the harness, grade."""
+    agent, variant = machine.agent, machine.variant
+    label = f"{model}@{agent}"
+    window = f"{task['id']}-{repeat_idx}"
+    work = f"{vm.REMOTE_ROOT}/{window}"
+    restore_paths = ((bench.get("defaults") or {}).get("vm") or {}).get("restore") or []
+    request = {"lane": bench.get("lane") or "chat", "input": "typed", "agent": agent,
+               "model": model, "variant": variant, "task": task["id"],
+               "prompt": task["prompt"], "vm": machine.name}
+    t0 = time.monotonic()
+    try:
+        if restore_paths:
+            await machine.restore(restore_paths)
+        seed = task.get("seed")
+        if seed:
+            await machine.put(f"{work}/seed.sh",
+                              "#!/usr/bin/env bash\nset -euo pipefail\n" + seed, mode="755")
+            rc, out = await machine.run(f"bash {work}/seed.sh", timeout=180)
+            if rc != 0:
+                raise vm.VMError(f"seed failed (exit {rc}): {out.strip()[:300]}")
+
+        skill_dir = await machine.deliver_skill(variant, skill_files)
+        await machine.run(f"mkdir -p {shlex.quote(work)}", timeout=30)
+        if agent == "opencode":
+            prepare, launch, done, transcript = _typed_opencode(
+                model, skill_dir, work, variant, await _num_ctx(model))
+        elif agent == "pi":
+            prepare, launch, done, transcript = _typed_pi(model, skill_dir, work)
+        else:
+            raise vm.VMError(f"{machine.name}: no typed driver for agent {agent!r}")
+        await machine.check(prepare, timeout=90)
+
+        limit = params.get("agent_timeout") or AGENT_TIMEOUT
+        timed_out = await machine.run_typed(window, launch, task["prompt"], done, timeout=limit)
+        _, raw = await machine.run(transcript, timeout=90)
+        shot = os.path.join(SHOTS_DIR, f"run{run_id}",
+                            f"{machine.name}-{window}.png")
+        if await machine.fetch(f"{work}/final.png", shot):
+            request["screenshot"] = shot
+        # The window stays open. run_typed() closes it when this VM's next case starts,
+        # so between turns each VM shows its last case and not an empty desktop.
+
+        output, tin, tout, asked = _parse_typed_transcript(agent, raw or "")
+        post = await vmchecks.run_post(machine, task) if task.get("post") else []
+        # The harness's own record of the user's message is the proof of what was typed.
+        # A prompt that arrived altered is a different question, so the case is an
+        # error and not a score.
+        error = f"agent exceeded {limit:.0f}s" if timed_out else None
+        if asked is not None and " ".join(asked.split()) != " ".join(task["prompt"].split()):
+            error = ("the typed prompt did not arrive intact; the harness recorded: "
+                     + " ".join(asked.split())[:200])
+        case_id = db.record_case(
+            run_id, task["id"], label, variant, repeat_idx,
+            "error" if error else "ok", request, output=output,
+            error=error,
+            prompt_tokens=tin, completion_tokens=tout,
+            latency_s=round(time.monotonic() - t0, 3), output_source="typed")
+        if case_id:
+            db.record_grades(case_id, checks.run_checks(output or "", task), post_grades=post)
+    except Exception as e:
+        db.record_case(run_id, task["id"], label, variant, repeat_idx, "error", request,
+                       error=f"{type(e).__name__}: {e}"[:500],
+                       latency_s=round(time.monotonic() - t0, 3))
+
+
+def _typed_pool():
+    """The VMs that carry an arm, or a RunError naming what is missing."""
+    armed = [m for m in vm.POOL.vms if m.agent and m.variant]
+    if not armed:
+        raise RunError("a typed run needs VMs with arms; write SB_VMS entries as"
+                       " name=host:agent:variant, for example test1=192.168.122.177:pi:none")
+    return armed
+
+
+async def _execute_typed(run_id, bench, models, repeats, params, resume):
+    machines = _typed_pool()
+    done = db.existing_cells(run_id) if resume else set()
+    restore_paths = ((bench.get("defaults") or {}).get("vm") or {}).get("restore") or []
+    for machine in machines:
+        if not await machine.ready():
+            raise RunError(f"VM {machine.name} ({machine.host}) is not reachable over ssh")
+        if restore_paths:
+            await machine.snapshot(restore_paths)
+    files = {m.variant: spec.skill_files_for(m.variant)[0] for m in machines}
+
+    for model in models:
+        for task in bench["tasks"]:
+            for idx in range(repeats):
+                for machine in machines:                # the VMs take turns
+                    if run_id in _stopping:
+                        return
+                    if (task["id"], f"{model}@{machine.agent}", machine.variant, idx) in done:
+                        continue
+                    await _one_typed_case(machine, run_id, bench, task, model, idx,
+                                          files[machine.variant], params)
+
+
 async def _execute_agentic(run_id, bench, models, variants, repeats, params, resume):
     pool = vm.POOL
     if not len(pool):
@@ -441,6 +681,12 @@ async def _execute_agentic(run_id, bench, models, variants, repeats, params, res
 
 async def _execute(run_id, bench, models, variants, repeats, params, resume):
     try:
+        if (params or {}).get("input") == "typed":
+            await _execute_typed(run_id, bench, models, repeats, params, resume)
+            db.finish_run(run_id, "aborted" if run_id in _stopping else "done",
+                          "stopped by operator - partial matrix kept"
+                          if run_id in _stopping else None)
+            return
         if bench.get("lane") == "agentic":
             await _execute_agentic(run_id, bench, models, variants, repeats, params, resume)
             note = ("stopped by operator - partial matrix kept"
@@ -494,6 +740,14 @@ def launch(bench_name, models, variants, repeats, params=None):
     bench = spec.load_bench(bench_name)
     if not models:
         raise RunError("pick at least one model")
+    typed = (params or {}).get("input") == "typed" or (
+        (bench.get("defaults") or {}).get("params", {}).get("input") == "typed"
+        and (params or {}).get("input") is None)
+    if typed:
+        # The arms come from the VMs, not from the caller: a variant no VM carries
+        # would be a column of the matrix that can never be filled.
+        variants = sorted({m.variant for m in _typed_pool()})
+
     if len(variants) < 1:
         raise RunError("pick at least one variant")
     if len(set(variants)) != len(variants):
@@ -506,7 +760,7 @@ def launch(bench_name, models, variants, repeats, params=None):
 
     # Fail at launch, not four cases in. An agentic run with no reachable VM would
     # otherwise record a wall of identical errors and look like a model problem.
-    if bench.get("lane") == "agentic":
+    if bench.get("lane") == "agentic" and not typed:
         if not len(vm.POOL):
             raise RunError("this bench is agentic but no VMs are configured;"
                            " set SB_VMS (name=host,...) in compose.yaml")

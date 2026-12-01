@@ -68,7 +68,9 @@ services:
       # SB_CONCURRENCY: a case is allowed to edit the machine it runs on, so two cases
       # can never share one. Addresses come from libvirt DHCP and can move after a
       # rebuild -- `sudo virsh net-dhcp-leases default` is the source of truth.
-      SB_VMS: "test1=192.168.122.177,test2=192.168.122.112"
+      # A `:agent:variant` suffix pins an arm to a VM for typed runs (params.input:
+      # "typed"). Headless agentic runs ignore the suffix and use every VM listed.
+      SB_VMS: "test1=192.168.122.177:pi:none,test2=192.168.122.112:pi:skill:omarchy,test3=192.168.122.174:opencode:none,test4=192.168.122.212:opencode:skill:omarchy"
       SB_VM_USER: techluddite
       SB_SSH_KEY: /secrets/bench_ed25519
       SB_TMUX_SESSION: bench

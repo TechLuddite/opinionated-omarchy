@@ -91,7 +91,9 @@ skillbench/              the Skill Bench container — measures whether a skill 
                          untracked rule does not apply: this one rebuilds from nothing
 tools/                   host-side scripts, not part of the corpus
   make-test-vm.sh        build/rebuild a test VM, installed unattended
-  view-test-vms.sh       open a VNC window per test VM
+  view-test-vms.sh       open a window per test VM: gliff by default, --vnc for the console
+  clone-test-vm.sh       make a new VM from another VM's golden image, in seconds
+  standard-desktop.sh    the standard look for typed runs: stock desktop, one theme per VM
   provision-bench-vm.sh  make a VM an agentic bench target (autologin, no lock, mirror)
   install-bench-key.sh   generate + install the bench's own ssh key on a VM
   golden-test-vm.sh      save/reset a VM's disk as a golden image (btrfs reflink, ~1s)
@@ -219,11 +221,11 @@ lock trap under "Domain facts".
 
 | | |
 | --- | --- |
-| Domains | `opinionated-omarchy-test1`, `opinionated-omarchy-test2` |
+| Domains | `opinionated-omarchy-test1` to `test4`. test3 and test4 are clones of test1's golden image, made on 2026-11-30 with `tools/clone-test-vm.sh` |
 | Version | test1 `4.5.0-3`, kernel `7.2.15-1-omarchy`, opencode `2.2.5` from mise, measured 2026-11-05. test2 `4.0.5-1`, kernel `7.2.8-9-omarchy`, opencode `2.0.32`, measured 2026-10-18 and not updated since. Workstation `4.5.0-3`, kernel `7.2.15-1-omarchy`, since 2026-11-05. Upstream `v4.5.0` since 2026-11-05 |
 | Spec | 4 GiB RAM, 4 vCPU, 60 GiB btrfs on virtio, UEFI (Limine needs an ESP) |
 | Network | libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP |
-| Console | VNC on `127.0.0.1:5901` / `:5902` |
+| Console | VNC on `127.0.0.1:5901` to `:5904`, one port per VM |
 | Disk encryption | **off**, deliberately: LUKS would prompt for a passphrase on every boot and make headless use impossible |
 
 ### Credentials
@@ -385,7 +387,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 67 unit tests, run in the container
+./tests/run.sh                                    # 72 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -435,6 +437,82 @@ load-bearing:
 - **Run `skillbench/tools/check_seeds.py` before any long run.** A seed fires before every
   case, so one that works once and fails after loses most of a run and takes hours to say
   so. Two runs were lost that way before the check existed.
+
+### The typed lane: real harnesses, typed input, four VMs on screen
+
+Decided by the operator on 2026-11-30: local testing moves to **real interactive harnesses on
+the VMs, with the prompt typed in as keystrokes and the VMs visible on the workstation**.
+A run with `params.input: "typed"` does this for any bench, chat or agentic. The headless
+paths above still exist and are what every run up to 56 used. Runs 57 and later that carry
+`"input": "typed"` in their params are a new series and are not comparable to them.
+
+**One VM is one arm.** `SB_VMS` in `skillbench/compose.yaml` pins a harness and a skill
+variant to each machine with a `:agent:variant` suffix:
+
+| VM | Harness | Variant | Theme |
+| --- | --- | --- | --- |
+| test1 | pi | `none` | Tokyo Night |
+| test2 | pi | `skill:omarchy` | Solitude |
+| test3 | opencode | `none` | Gruvbox |
+| test4 | opencode | `skill:omarchy` | Nord |
+
+Harnesses must be MIT licensed and come from `omarchy-default-agent`'s list. The licence
+files read as MIT on 2026-11-30 were pi, oh-my-pi, opencode, openclaw, hermes-agent,
+kimi-code and kilocode. Crush is FSL-1.1-MIT, and codex, qwen, ori and freebuff are
+Apache-2.0, so none of those qualify.
+
+**The VMs take turns.** The loop is model, then task, then repeat, then VM, one case at a
+time, so a model loads once for the whole suite. Do not run the VMs concurrently. Ollama
+serves one request at a time, so four agents interleave on the one model, each loses its
+prompt cache to the others, and a case that takes two minutes took nearly nine.
+
+**The model column carries the harness.** A typed case is recorded as `<tag>@<agent>`, for
+example `qwen3.8:27b-64k@pi`. That keeps the cell key unique and makes the UI, the export and
+`lift_test.py` report lift per model per harness with no change to any of them.
+
+**How a case runs** (`VM.run_typed` in `skillbench/app/vm.py`): a floating `foot` terminal
+with app id `sb-harness`, 1160x706 on the 1280x800 desktop, starts the harness's own TUI.
+The prompt is typed with `wtype`, Return submits it, and the harness's session record says
+when the turn is over. A `grim` screenshot is kept per case under `skillbench/data/shots/`.
+Everything happens inside the guest over ssh, because the container has no libvirt access.
+Five things here were each found by getting them wrong:
+
+- **Never feed `wtype` from stdin.** `wtype -` on wtype 0.4 drops every character that first
+  appears after the first chunk it reads, at any typing speed. A prompt arrived as "esole it.
+  he lie configuration" for "Resolve it. The live configuration". Pass the text as one
+  argument, read from a file on the VM.
+- **Match the window by app id, never by title.** pi retitles its window to `π - <user>`
+  and opencode to the session title.
+- **Guard focus before the text and again before Return**, and treat a failed guard as an
+  error. The runner also compares the prompt against the user message the harness recorded,
+  and records an error on any difference.
+- **`restore` puts Hyprland into emergency mode.** Removing `~/.config/hypr` for the instant
+  before tar restores it makes Hyprland reload a missing config, and it then has no binds
+  and shows a red banner until the next reload. `VM.restore` now runs `hyprctl reload`
+  afterwards. Headless runs had the same state on every case and nobody could see it.
+- **Both pi arms pass `--no-skills`**, and the skill arm adds `--skill <bundle>`. Omarchy
+  links its own skills into `~/.pi/agent/skills`, and on 4.5 into `~/.claude/skills` as well
+  as `~/.agents/skills`, so the typed opencode arm clears both of those directories.
+
+**Watching.** `tools/view-test-vms.sh` opens one gliff window per VM. The project's gliff
+client is separate from the operator's personal one: each window runs with its own
+`XDG_CONFIG_HOME` under `~/.local/share/opinionated-omarchy/gliff-xdg/`, because gliff
+reopens a tab for every machine its config lists and would otherwise connect each window to
+every VM. It passes `--no-clipboard`, because the agent under test controls the VM. gliff
+0.4.x sets no GTK application id, so each launch is its own process. Read the installed
+version's source again before relying on that after a gliff update. `--vnc` opens the QEMU
+console, which is the only view of a boot or a broken session.
+
+**The display standard**, set by the operator on 2026-11-30. Each VM is a stock Omarchy
+desktop with the bar on, nothing tiled across it, and the theme in the table above.
+`tools/standard-desktop.sh` applies it. Two workstation layouts are standard:
+
+- **Four VMs** in a two by two grid on one workspace.
+- **Terminal and two VMs**: a terminal at full height on the left and two VMs stacked on
+  the right. This one was named by the operator and has not been set up or tested.
+
+Between its turns a VM keeps its last harness window open, so a watcher sees the previous
+case and not an empty desktop.
 
 ### The chat lane can run against a cloud gateway, and the terrain there is hostile
 

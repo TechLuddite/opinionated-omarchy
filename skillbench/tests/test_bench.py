@@ -681,3 +681,70 @@ def test_opencode_grants_external_directory_permission():
     assert "external_directory" in cmd
     assert '\\"*\\":\\"allow\\"' in cmd or '"*":"allow"' in cmd
     assert "autoupdate" in cmd          # pinned: no version change mid-run
+
+
+# ----------------------------------------------------------------- typed lane
+
+def test_sb_vms_entry_can_pin_an_arm_and_a_bare_entry_still_parses():
+    from app import vm
+    pool = vm.Pool("a=1.2.3.4, b=5.6.7.8:pi:none, c=9.9.9.9:opencode:skill:omarchy+x")
+    assert [(v.name, v.host, v.agent, v.variant) for v in pool.vms] == [
+        ("a", "1.2.3.4", None, None),
+        ("b", "5.6.7.8", "pi", "none"),
+        # The variant keeps its own colon: only the first two are separators.
+        ("c", "9.9.9.9", "opencode", "skill:omarchy+x"),
+    ]
+    with pytest.raises(vm.VMError):
+        vm.Pool("d=1.1.1.1:pi")             # an agent with no variant is not an arm
+
+
+def test_typed_transcript_from_pi_gives_what_was_said_typed_and_spent():
+    from app import runner
+    import json
+    lines = [
+        {"type": "session", "id": "x"},
+        {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "do  the thing"}]}},
+        {"type": "message", "message": {"role": "assistant", "stopReason": "toolUse",
+                                        "content": [{"type": "toolCall", "name": "bash"}],
+                                        "usage": {"input": 10, "cacheRead": 5, "output": 3}}},
+        {"type": "message", "message": {"role": "toolResult", "content": [{"type": "text", "text": "tool noise"}]}},
+        {"type": "message", "message": {"role": "assistant", "stopReason": "stop",
+                                        "content": [{"type": "text", "text": "Done."}],
+                                        "usage": {"input": 20, "cacheRead": 0, "output": 4}}},
+    ]
+    said, tin, tout, asked = runner._parse_typed_transcript(
+        "pi", "\n".join(json.dumps(x) for x in lines))
+    assert said == "Done."                  # tool output is not what the agent said
+    assert (tin, tout) == (35, 7)
+    assert asked == "do  the thing"
+
+
+def test_typed_transcript_from_opencode_gives_what_was_said_typed_and_spent():
+    from app import runner
+    import json
+    doc = {"info": {"tokens": {"input": 100, "output": 9, "cache": {"read": 50}}},
+           "messages": [
+               {"type": "user", "text": "do the thing"},
+               {"type": "assistant", "finish": "tool-calls", "content": [
+                   {"type": "reasoning", "text": "thinking aloud"},
+                   {"type": "tool", "name": "bash", "state": {"output": {"text": "tool noise"}}}]},
+               {"type": "assistant", "finish": "stop", "content": [{"type": "text", "text": "Done."}]},
+               {"type": "idle", "outcome": "succeeded"}]}
+    said, tin, tout, asked = runner._parse_typed_transcript("opencode", json.dumps(doc))
+    assert said == "Done."
+    assert (tin, tout) == (150, 9)
+    assert asked == "do the thing"
+
+
+def test_an_unparseable_typed_transcript_is_kept_and_claims_no_tokens():
+    from app import runner
+    assert runner._parse_typed_transcript("opencode", "not json") == ("not json", None, None, None)
+
+
+def test_typed_pi_never_discovers_installed_skills_on_either_arm():
+    from app import runner
+    for skill_dir in (None, "/tmp/skillbench/skills/skill_omarchy"):
+        _, launch, _, _ = runner._typed_pi("qwen3.8:27b-64k", skill_dir, "/tmp/skillbench/t-0")
+        assert "--no-skills" in launch
+        assert ("--skill /tmp/skillbench/skills/skill_omarchy" in launch) == bool(skill_dir)
+        assert "--print" not in launch      # interactive: the prompt is typed, not passed

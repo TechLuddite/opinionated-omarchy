@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-11-09
+Last updated: 2026-11-30
 
 > ## START HERE: the next session is about getting back on track
 >
@@ -131,6 +131,69 @@ Last updated: 2026-11-09
 > **State of the record:** every figure on the seven published pages was recomputed on
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
+
+## Session of 2026-11-30: the bench starts typing into real harnesses on four visible VMs
+
+Item 1g, the harness that plays the human, is now built as a first version. The operator widened
+it during the session: all local testing moves to real interactive harnesses on the VMs, with the
+prompt typed in as keystrokes and the VMs visible on the workstation. `CLAUDE.md` "The typed lane"
+is the reference. This entry records what was done and what is still open. The work is on branch
+`feat/h1-typed-harness`, and the operator is holding the pull request for more iterations.
+
+**What exists now.**
+
+- **Four VMs, one arm each.** test1 is pi with no skill, test2 pi with the skill, test3 opencode
+  with no skill, test4 opencode with the skill. test3 and test4 are reflink clones of test1's
+  golden image, made by the new `tools/clone-test-vm.sh`. Hermes was considered and dropped. Only
+  MIT-licensed harnesses from Omarchy's own agent list qualify.
+- **`params.input: "typed"`** in the bench runs any bench this way. The VMs take turns inside one
+  model, so a model loads once. A case is recorded with the harness in the model column, as in
+  `qwen3.8:27b-64k@pi`.
+- **gliff replaces VNC for watching**, through a client kept separate from the operator's personal
+  gliff. `tools/view-test-vms.sh --vnc` still opens the console.
+- **A display standard**: stock desktops, one theme per VM, the harness in a floating window.
+  `tools/standard-desktop.sh` applies it.
+- **72 unit tests pass**, five of them new.
+
+**Defects the new method found.** Each was invisible while cases ran headless.
+
+- **Every restore put Hyprland into emergency mode.** `VM.restore` removed `~/.config/hypr` before
+  tar put it back, Hyprland reloaded a missing config, and the desktop then had no binds and a
+  red banner until the next reload. Every earlier case that restores that directory ran in this
+  state. Whether it moved a score is not known. `VM.restore` now reloads Hyprland afterwards.
+- **`wtype -` drops characters.** Fed from stdin, wtype 0.4 lost every character that first
+  appeared after its first chunk, at 12 ms and 30 ms per key alike. The driver passes the text as
+  an argument, and the runner compares the prompt with the user message the harness recorded.
+- **pi's skill arm may have been loading the skill twice.** The headless pi command passes
+  `--skill` without `--no-skills`, and Omarchy links its own skills into `~/.pi/agent/skills`. The
+  typed lane passes `--no-skills` on both arms. The headless command is unchanged, and this has
+  not been confirmed against a headless run.
+- **The golden images were not stock.** They carried a custom theme and a hidden bar left by
+  earlier cases.
+
+**Runs.** Run 57 is void: it typed a corrupted prompt. Run 58 is the first clean typed run, one
+task on one model at one repeat, so it supports no claim about the skill. Neither run is in the
+tracked export yet, so no figure from them appears here or on the results page.
+
+**Open, in the order I would take them.**
+
+1. Run the remaining agentic benches typed, then the chat-lane benches. A chat-lane task asks for
+   commands, and an agent with a shell may run them, so those benches need restore paths or a
+   reset between cases before their typed scores mean anything.
+2. Re-run one pre-typed bench headless with the restore fix, to learn whether emergency mode
+   changed earlier scores.
+3. Pin pi's version. It updated itself from 1.5.1 to 1.7.0 on the VMs during this session.
+4. Swap arms between VMs on alternate runs, because a fixed arm per VM confounds the machine with
+   the arm.
+5. Answering a harness's permission prompts is not implemented. A case that stops on one runs to
+   its time limit.
+6. Save golden images for all four VMs in the standard look. test3 and test4 have none.
+7. `CLAUDE.md` still says test2 is at 4.0.5-1. On 2026-11-30 all four VMs reported
+   `omarchy 4.5.0-3`. Find when test2 was updated and correct the version paragraph and table.
+8. The inkling model the operator wants in the mix, `inkling-2-mini:26b-a5b`, was pulled on
+   2026-11-22 and deleted the same day after its runner failed to compile a kernel for want of
+   the header `cuda/std/tuple`. It needs that fixed on the workstation first.
+9. `skillbench/README.md` does not describe the typed lane yet.
 
 ## Session of 2026-11-08/09: the fleet moves to v4.5.0, and 16 fixes are rechecked against it
 
