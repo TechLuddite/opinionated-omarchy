@@ -111,6 +111,8 @@ HARNESS_APP_ID = "sb-harness"
 # An even 40 px of desktop shows on every side below the 26 px bar: the operator wants
 # the harness to take most of the room and the background to stay visible around it.
 HARNESS_W, HARNESS_H = 1180, 534
+# The test VMs' login password, committed in CLAUDE.md on purpose. Used only to unlock.
+VM_PASSWORD = os.environ.get("SB_VM_PASSWORD", "omarchytest")
 
 # What a command needs to reach the VM's graphical session from ssh. None of it is in
 # a login shell's environment, because the session belongs to a different process tree.
@@ -293,6 +295,15 @@ class VM:
         The menu is hidden through the shell's own IPC first: it is a layer, not a
         window, it takes the keyboard while it is up, and an Escape key did not close it.
         """
+        # Unlock first. A locked session takes every keystroke, and Omarchy's lock has no
+        # unlock call, so the only way in is the password, typed. A VM locks while it
+        # waits its turn whenever a seed or an agent has re-enabled the idle lock: the
+        # idle-lock bench's seed restores the stock shell.json, which does exactly that.
+        # The password is the test VMs' published one and guards nothing.
+        await self.run(
+            SESSION_ENV + "if timeout 8 omarchy-hyprland-session-locked; then "
+            f"wtype -k Return; sleep 1; wtype -d 40 {shlex.quote(VM_PASSWORD)}; sleep 0.3; "
+            "wtype -k Return; sleep 3; fi; true", timeout=40)
         await self.run(
             SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; wtype -k Escape; sleep 0.3; "
             "for a in $(hyprctl -j clients | jq -r '.[].address'); do "
@@ -397,7 +408,10 @@ class VM:
 
     async def compositor_ok(self):
         """True when Hyprland answers. A frozen compositor still accepts ssh."""
-        rc, out = await self.run(SESSION_ENV + "timeout 8 hyprctl version >/dev/null 2>&1", timeout=25)
+        # `monitors`, not `version`: a frozen Hyprland still answers `version`, and in
+        # run 63 that let a frozen test2 pass this check.
+        rc, out = await self.run(
+            SESSION_ENV + "timeout 8 hyprctl -j monitors >/dev/null 2>&1", timeout=25)
         return rc == 0
 
     async def recover(self, paths):
