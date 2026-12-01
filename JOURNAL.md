@@ -343,6 +343,24 @@ looks dead at the firmware.
    the header `cuda/std/tuple`. It needs that fixed on the workstation first.
 9. `skillbench/README.md` does not describe the typed lane yet.
 
+**The upstream record was checked against GitHub (2026-12-01).** Every post from the account was
+read with `gh api`, and `writeups/upstream/README.md` is now where the status of upstream work
+lives: each post with its thread number, the anchor of our post and its UTC date, one status row
+per thread with the date it was checked, the findings decided against, the retractions, and the
+candidates C1 to C7 from this session. The "watch" items in START HERE 1e and 1h are tracked there.
+Earlier entries are left as written, and these are the corrections to them:
+
+- The #7866 comment was posted on 2026-09-12 at 15:23 UTC. START HERE, the Session of 2026-09-14/15
+  and the Session of 2026-09-12/13 give 2026-09-11, which is wrong in either time zone.
+- Replies arrived after the Session of 2026-09-14/15 wrote "No reply yet on #8471 or PR #8888".
+  The author of PR #8888 closed it unmerged on 2026-09-24, writing that `resume` runs before root is
+  mounted. omarchybot agreed with our #8471 comment on 2026-10-09 after reading the mkinitcpio
+  source. #10375 was closed on 2026-09-21 as a duplicate of #8471.
+- #11821, our issue, is closed. jandrusk called it a duplicate of #13355 on 2026-10-13, and we
+  closed it with a comment on 2026-10-14. That comment, and a 2026-09-15 comment on #10375 that
+  handed the thread to its reporter, were recorded nowhere in this repository until now. They are
+  rows 13 and 12 in the catalog.
+
 ## Session of 2026-11-08/09: the fleet moves to v4.5.0, and 16 fixes are rechecked against it
 
 The workstation had been on **4.5.0-3** since 2026-11-05 at 06:28 local time by its `pacman.log`,

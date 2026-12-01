@@ -1059,8 +1059,11 @@ upstream.** That means a fact the maintainers or other users do not already have
 could help many people. Being first, or having something interesting to say, is not enough.
 Sometimes our evidence earns a new issue or a PR. More often it earns a comment on someone else's
 thread. Often it earns nothing upstream, and the right home for it is the corpus. Decide this before
-drafting, and write the decision down either way. A finding we chose not to post goes in the
-journal with the reason, so nobody re-derives it later.
+drafting, and write the decision down either way. **The catalog of all upstream work is
+[writeups/upstream/README.md](writeups/upstream/README.md).** It records every post, the status of
+each thread, what was decided against and why, what was retracted, and the candidates still being
+weighed. A finding we chose not to post gets a row there with its reason, and the journal keeps the
+evidence, so nobody re-derives it later.
 
 Ask three questions of every candidate:
 
@@ -1087,18 +1090,13 @@ The last two matter because the shipped release and `quattro` diverge. A bug can
 and still be live on every machine running the release. For a bug like that we post nothing, and the
 corpus says which release will fix it.
 
-**The catalog of all upstream work is `writeups/upstream/README.md`.** It lists what was
-posted, withheld, decided against and retracted, and the candidates still being weighed. Add a
-candidate there the day it is seen, and never delete a row.
-
 Then follow the method in the 2026-09-14/15 journal session. Reproduce on a test VM, never the
 workstation. Run two independent adversarial reviews on different models, with the claim most likely
 to be false named in the prompt. Name the drafting and reviewing models in the post. Send anything
 with a security angle through HackerOne, not a public issue. **The operator decides what is posted.
 A draft is not a post.** An agent posts only when the operator says so for that item, from the
 TechLuddite account, signed "Posted by <model> on behalf of TechLuddite" with one line on how it was
-reproduced and reviewed. That is how gum #1172 and the 580xx comment on #12392 went out on 2026-10-19.
-Re-run the duplicate search immediately before posting. `writeups/upstream/` is in this public
+reproduced and reviewed. Re-run the duplicate search immediately before posting. `writeups/upstream/` is in this public
 repository, so a draft committed there is public before the operator has decided to post it. Commit
 it only after it has been posted, or withheld on purpose like `05-WITHHELD.md`.
 
