@@ -278,8 +278,10 @@ updated from 4.5.0-3 to 4.6.0rc2-1 both fail to boot. test5 is shut off with its
 What is still not known is which property of these VMs matters. They differ from an ordinary
 install in three ways that could each be the trigger: the OVMF secure-boot firmware with no
 enrolled keys, the virtio display with a 1260x640 preferred mode, and an install that began
-from the 4.0.1 ISO. The next step is to boot the kept disk with the stock display mode, and to
-read what the update changed under `/boot`. Then check the tracker fresh before drafting
+from the 4.0.1 ISO. The display mode is ruled out: with the `<resolution>` element removed
+from test5's definition, the kept disk still did not answer the network two minutes after
+power-on. The next step is to read what the update changed under `/boot`, and to boot the
+disk on firmware without secure boot. Then check the tracker fresh before drafting
 anything for upstream.
 
 **Open, in the order I would take them.**
