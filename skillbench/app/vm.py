@@ -314,7 +314,13 @@ class VM:
         # watcher. So every case re-asserts stay-awake, wakes the display and makes sure
         # the screensaver is marked off, whatever the last case left behind.
         await self.run(
+            # `omarchy-shell idle disable` is the call that counts. omarchy-toggle-idle only
+            # touches a state file the shell watches, and after a restore has replaced
+            # ~/.local/state/omarchy the shell no longer sees it: test4 locked on its idle
+            # timer on 2026-12-01 with the file present and the shell reporting
+            # stayAwake=false.
             SESSION_ENV + "omarchy-toggle-idle stay-awake >/dev/null 2>&1; "
+            "omarchy-shell -q idle disable >/dev/null 2>&1; "
             "[ -e ~/.local/state/omarchy/toggles/screensaver-off ] || "
             "omarchy-toggle-screensaver >/dev/null 2>&1; "
             "timeout 8 hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })' >/dev/null 2>&1; true",

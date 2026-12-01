@@ -561,7 +561,10 @@ minimum effort does not fully disable reasoning.
 
 **Keep all four screens on, always.** The operator's rule since 2026-11-30: coming to the
 screen and finding a VM dark, locked or disconnected is a failure of the setup. Three things
-enforce it. Before every case the driver re-asserts `omarchy-toggle-idle stay-awake`, marks
+enforce it. Before every case the driver calls `omarchy-shell idle disable`, the shell's own switch,
+because the `stay-awake` state file alone is not enough: after a restore replaces
+`~/.local/state/omarchy` the shell stops seeing that file, and `omarchy-shell idle status`
+is the only honest answer to whether a VM will lock. It also marks
 the screensaver off and wakes the display. `SB_TYPED_SKIP_TASKS` leaves
 `idle-lock-not-hypridle` out of typed runs, because its purpose is to lock the screen. And
 `tools/gliff-keepalive.sh`, run by the user unit
