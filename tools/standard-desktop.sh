@@ -24,14 +24,14 @@
 #   - the bar, which earlier bench cases left switched off in the golden images.
 #   - a leftover custom theme from the same cases.
 #
+# The screen resolution is not set here. 1260x640 is the preferred mode of each VM's
+# video device, in its libvirt definition, so it survives a Hyprland reload.
+#
 # Run it with the VMs up and logged in. It changes only user-level state, so
 # save a golden image afterwards if the look should survive a reset.
 
 set -euo pipefail
 SSH_USER=techluddite
-# The picture area of one gliff window in the two by two grid on a 2560x1440 monitor.
-# Set live only: the bench sets it again at the start of every case.
-MODE=${SB_VM_MODE:-1260x640@60}
 declare -A THEME=( [1]="Tokyo Night" [2]="Solitude" [3]="Gruvbox" [4]="Nord" )
 
 VMS=("$@")
@@ -55,11 +55,6 @@ for N in "${VMS[@]}"; do
     export HYPRLAND_INSTANCE_SIGNATURE=\$(ls -t \$XDG_RUNTIME_DIR/hypr | head -1)
     systemctl --user disable --now bench-mirror.service >/dev/null 2>&1 || true
     [[ -e ~/.local/state/omarchy/toggles/bar-off ]] && omarchy-toggle-bar >/dev/null 2>&1
-    # The mode goes first and the theme second, with a pause between. A mode change
-    # made while omarchy-theme-set was still switching hung Hyprland on test2 on
-    # 2026-11-30: hyprctl stopped answering and the VM needed a reboot.
-    timeout 15 hyprctl eval \"hl.monitor({ output = \\\"\\\", mode = \\\"$MODE\\\", position = \\\"auto\\\", scale = 1 })\" >/dev/null 2>&1
-    sleep 2
     # Only when it differs: setting the theme that is already active advances to its
     # next wallpaper, and the wallpaper is part of the look.
     want=\$(echo \"$theme\" | tr \"A-Z \" \"a-z-\")

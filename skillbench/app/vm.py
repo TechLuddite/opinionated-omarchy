@@ -87,12 +87,13 @@ def _parse_targets(raw):
 # title: pi retitles its window to "π - <user>" and opencode to its session title.
 HARNESS_APP_ID = "sb-harness"
 
-# The VM's screen mode for typed runs, and the harness window's size on it. 1260x640 is
-# the picture area of one gliff window in the standard two by two grid on a 2560x1440
-# monitor, so a VM pixel is a screen pixel and nothing is letterboxed. It is applied at
-# the start of every case and never written to ~/.config/hypr/monitors.lua, because that
-# file is what the monitor tasks ask the agent to edit.
-VM_MODE = os.environ.get("SB_VM_MODE", "1260x640@60")
+# The harness window's size on the VM's 1260x640 screen. That mode is the picture area of
+# one gliff window in the standard two by two grid on a 2560x1440 monitor, so a VM pixel
+# is a screen pixel and nothing is letterboxed. It is the PREFERRED mode of the VM's video
+# device, set in the libvirt domain (<resolution x='1260' y='640'/>), and not something
+# this module sets. Setting it live was tried first and lasted until the first
+# `hyprctl reload`, which agents run to apply their own edits: in run 60 three of four VMs
+# were back on 1280x800 within one task.
 # An even 40 px of desktop shows on every side below the 26 px bar: the operator wants
 # the harness to take most of the room and the background to stay visible around it.
 HARNESS_W, HARNESS_H = 1180, 534
@@ -274,16 +275,12 @@ class VM:
         Shutdown) holding focus, so the next two cases on that VM could not be typed.
         The menu is hidden through the shell's own IPC first: it is a layer, not a
         window, it takes the keyboard while it is up, and an Escape key did not close it.
-        The screen mode is set here too, because the restore before each case reloads
-        Hyprland and that puts the VM back on its preferred mode.
         """
         await self.run(
             SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; wtype -k Escape; sleep 0.3; "
             "for a in $(hyprctl -j clients | jq -r '.[].address'); do "
             "hyprctl dispatch \"hl.dsp.window.close({ window = \\\"address:$a\\\" })\" "
-            ">/dev/null 2>&1; done; "
-            f"timeout 15 hyprctl eval 'hl.monitor({{ output = \"\", mode = \"{VM_MODE}\", "
-            "position = \"auto\", scale = 1 })' >/dev/null 2>&1; sleep 1; true", timeout=40)
+            ">/dev/null 2>&1; done; sleep 1; true", timeout=40)
 
     async def run_typed(self, window, launch, prompt, done_probe, timeout,
                         startup=10, poll=4):

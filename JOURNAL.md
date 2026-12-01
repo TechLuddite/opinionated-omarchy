@@ -197,10 +197,35 @@ Fixes made after it: the desktop is cleared before every case, earlier opencode 
 deleted before each case, the VM screen is 1260x640 so each gliff window is filled edge to edge,
 and mode changes run under a timeout.
 
+**Run 60 is the first typed run from clean machines.** Before it, all four VMs were re-imaged
+from one golden image, put in the standard look and saved as `golden-test1` to `golden-test4`.
+The earlier test1 and test2 goldens are kept with a `-4.5.0-3-pre-typed` suffix. Run 60 is
+`omarchy-agentic-config` again on `qwen3.8:27b-64k`, one repeat, with a 900 second limit. Eleven
+of twelve cases completed and no VM hung. It is in the local database only and is not exported,
+so no score from it is quoted here. Four things it showed:
+
+- **The monitor task's grader accepts a config Hyprland rejects.** Its checks look for `DP-1`
+  and `1920x1080` in `~/.config/hypr/` and nothing else. pi with no skill wrote
+  `position = "right of Virtual-1"`, which Hyprland refuses with an error banner, and passed
+  every check. pi with the skill wrote `position = "1280x0"`, which is valid, and got the same
+  score. A check that `hyprctl configerrors` is empty would separate them. Adding it starts a
+  new series for that bench.
+- **One case failed the focus guard on test4**, and test4 then stopped answering a screenshot
+  request. The cause was not found before the VMs were restarted.
+- **test3 ended the run with `~/.local/state/omarchy/current` empty** and its idle toggles gone.
+  That directory is in the bench's restore paths. Whether the restore or the agent emptied it is
+  not known. It matters because the toggles are what keep the VM from locking.
+- **A live screen mode does not survive an agent.** Agents run `hyprctl reload` to apply their
+  edits, which put three of four VMs back on 1280x800. The mode is now the preferred mode of
+  each VM's video device in its libvirt definition, checked on all four after a reload.
+
+Also changed after run 60: a typed run restores every VM to its baseline when it ends, because
+the next run's baseline is taken from the machines as it finds them.
+
 **Open, in the order I would take them.**
 
-0. Reset all four VMs to a clean image in the standard look, save goldens for them, and re-run
-   `omarchy-agentic-config`. Nothing typed so far has run from a clean machine.
+0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
+   directory, before running more repeats.
 
 1. Run the remaining agentic benches typed, then the chat-lane benches. A chat-lane task asks for
    commands, and an agent with a shell may run them, so those benches need restore paths or a

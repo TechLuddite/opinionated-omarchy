@@ -652,6 +652,15 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
                     await _one_typed_case(machine, run_id, bench, task, model, idx,
                                           files[machine.variant], params)
 
+    # Put every VM back to the baseline when the run ends. The next run takes its own
+    # baseline from the machines as it finds them, so whatever the last case of this run
+    # left in the restore paths would otherwise become that run's starting state. Run 60
+    # ended with an agent's invalid monitors.lua still on test1. Files only: the last
+    # harness window stays open for whoever is watching.
+    if restore_paths:
+        for machine in machines:
+            await machine.restore(restore_paths)
+
 
 async def _execute_agentic(run_id, bench, models, variants, repeats, params, resume):
     pool = vm.POOL

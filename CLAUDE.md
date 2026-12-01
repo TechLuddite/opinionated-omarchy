@@ -474,8 +474,13 @@ example `qwen3.8:27b-64k@pi`. That keeps the cell key unique and makes the UI, t
 with app id `sb-harness`, 1180x534 on a 1260x640 desktop, which leaves 40 px of background on every side, starts the harness's own TUI.
 The desktop is 1260x640 because that is the picture area of one gliff window in the two by
 two grid on the 2560x1440 monitor, so nothing is letterboxed and a VM pixel is a screen
-pixel. The mode is set live at the start of every case (`SB_VM_MODE`) and never written to
-`monitors.lua`, which the monitor tasks ask the agent to edit.
+pixel. **The mode lives in the libvirt domain, not in the guest**: each VM's video device
+carries `<resolution x='1260' y='640'/>`, which makes it the mode Hyprland calls
+"preferred". Setting it live with `hyprctl eval` was tried first and lasted until the first
+`hyprctl reload`, which agents run to apply their own edits. Writing it to `monitors.lua`
+would change the file the monitor tasks ask the agent to edit. A clone made with
+`tools/clone-test-vm.sh` inherits the setting. A VM built fresh with
+`tools/make-test-vm.sh` does not, so add it to the domain before its first typed run.
 The prompt is typed with `wtype`, Return submits it, and the harness's session record says
 when the turn is over. A `grim` screenshot is kept per case under `skillbench/data/shots/`.
 Everything happens inside the guest over ssh, because the container has no libvirt access.
