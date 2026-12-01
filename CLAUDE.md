@@ -548,6 +548,17 @@ its context to the runner, which gives pi and opencode a provider called `hostll
 run, unload Ollama's model (`ollama stop <tag>`) and start the unit. Before an Ollama run,
 stop the unit. The unit refuses to start while Ollama has a model loaded.
 
+**Inkling's reasoning effort defaults to high, and the bench runs it at low.** Its chat
+template sets `reasoning_effort` to 0.9 when the client sends none, and pi sends none,
+because its provider entry here declares that the server does not support the field. The
+first Inkling run (65, recorded as `inkling-2-mini-64k`) therefore ran at high effort: one
+pi case took 945 seconds and 3.0 million input tokens. The bench unit now passes
+`--reasoning-effort low` and uses the alias `inkling-2-mini-64k-low`, so the two settings
+are separate series. Sampling follows the GGUF's own metadata: temperature 1.0, top-p 1.0,
+top-k 50. The vendor's model card gives no lower temperature. It does warn that the model
+can loop in its reasoning, recommends limits on output tokens and agent turns, and says the
+minimum effort does not fully disable reasoning.
+
 **Run the idle-lock work last.** `omarchy-agentic-published-wrong` goes last in a suite, and
 `idle-lock-not-hypridle` is the last task in it. Its seed restores the stock `shell.json`,
 which re-enables Omarchy's idle lock, and a VM then locks while it waits its turn. The

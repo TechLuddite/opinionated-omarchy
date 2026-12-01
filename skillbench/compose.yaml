@@ -70,13 +70,17 @@ services:
       # rebuild -- `sudo virsh net-dhcp-leases default` is the source of truth.
       # A `:agent:variant` suffix pins an arm to a VM for typed runs (params.input:
       # "typed"). Headless agentic runs ignore the suffix and use every VM listed.
-      SB_VMS: "test1=192.168.122.177:pi:none,test2=192.168.122.112:pi:skill:omarchy,test3=192.168.122.174:opencode:none,test4=172.20.20.85:opencode:skill:omarchy"
+      SB_VMS: "test1=192.168.122.177:pi:none,test2=192.168.122.112:pi:skill:omarchy,test3=192.168.122.174:pi:none,test4=172.20.20.85:pi:skill:omarchy"
+      # Each model has its own pair of VMs, one without the skill and one with it.
+      SB_VM_MODELS: "test1=inkling-2-mini-64k-low,test2=inkling-2-mini-64k-low,test3=qwen3-coder:30b-56k,test4=qwen3-coder:30b-56k"
       # A VM that is not on this host's libvirt bridge reaches Ollama at the
       # workstation's LAN address. test4 runs on nexus1 since 2026-11-30.
       SB_VM_OLLAMA_HOSTS: "test4=172.20.20.131"
       # Models served by an OpenAI-compatible server on the host other than Ollama, as
       # name=port:context. Inkling 2 Mini runs under llama.cpp (llama-inkling-bench.service).
-      SB_OPENAI_MODELS: "inkling-2-mini-64k=8081:65536"
+      # The -low name is the llama-server alias with --reasoning-effort low. The plain
+      # name was the first Inkling pass, at the template's default of 0.9 (high).
+      SB_OPENAI_MODELS: "inkling-2-mini-64k-low=8081:65536,inkling-2-mini-64k=8081:65536"
       SB_VM_USER: techluddite
       SB_SSH_KEY: /secrets/bench_ed25519
       SB_TMUX_SESSION: bench
