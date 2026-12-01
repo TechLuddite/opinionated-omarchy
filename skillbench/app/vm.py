@@ -87,6 +87,14 @@ def _parse_targets(raw):
 # title: pi retitles its window to "π - <user>" and opencode to its session title.
 HARNESS_APP_ID = "sb-harness"
 
+# The VM's screen mode for typed runs, and the harness window's size on it. 1260x640 is
+# the picture area of one gliff window in the standard two by two grid on a 2560x1440
+# monitor, so a VM pixel is a screen pixel and nothing is letterboxed. It is applied at
+# the start of every case and never written to ~/.config/hypr/monitors.lua, because that
+# file is what the monitor tasks ask the agent to edit.
+VM_MODE = os.environ.get("SB_VM_MODE", "1260x640@60")
+HARNESS_W, HARNESS_H = 1160, 560
+
 # What a command needs to reach the VM's graphical session from ssh. None of it is in
 # a login shell's environment, because the session belongs to a different process tree.
 SESSION_ENV = (
@@ -255,6 +263,26 @@ class VM:
             SESSION_ENV + f"hyprctl dispatch 'hl.dsp.window.close({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
             ">/dev/null 2>&1; true", timeout=20)
 
+    async def clear_desktop(self):
+        """Dismiss any open menu and close every window, the last harness included.
+
+        A case inherits whatever the previous agent left on screen, and agents leave
+        things. In run 59 one tested its new keybinding by sending keys itself, which
+        opened terminals and left Omarchy's System menu (Lock, Suspend, Reboot,
+        Shutdown) holding focus, so the next two cases on that VM could not be typed.
+        The menu is hidden through the shell's own IPC first: it is a layer, not a
+        window, it takes the keyboard while it is up, and an Escape key did not close it.
+        The screen mode is set here too, because the restore before each case reloads
+        Hyprland and that puts the VM back on its preferred mode.
+        """
+        await self.run(
+            SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; wtype -k Escape; sleep 0.3; "
+            "for a in $(hyprctl -j clients | jq -r '.[].address'); do "
+            "hyprctl dispatch \"hl.dsp.window.close({ window = \\\"address:$a\\\" })\" "
+            ">/dev/null 2>&1; done; "
+            f"timeout 15 hyprctl eval 'hl.monitor({{ output = \"\", mode = \"{VM_MODE}\", "
+            "position = \"auto\", scale = 1 })' >/dev/null 2>&1; sleep 1; true", timeout=40)
+
     async def run_typed(self, window, launch, prompt, done_probe, timeout,
                         startup=10, poll=4):
         """Run one case the way a person would. -> timed_out.
@@ -281,18 +309,18 @@ class VM:
         A screenshot is written to <work>/final.png either way.
         """
         work = posixpath.join(REMOTE_ROOT, window)
-        await self.close_harness()
+        await self.clear_desktop()
         await self.put(posixpath.join(work, "harness.sh"),
                        "#!/usr/bin/env bash\n" + launch + "\n", mode="755")
         cls = f'class:^{HARNESS_APP_ID}$'
         rc, out = await self.run(
             SESSION_ENV +
             f"setsid -f foot --app-id {HARNESS_APP_ID} -T {shlex.quote(window)} "
-            "-o font=monospace:size=12 --window-size-pixels=1160x706 "
+            f"-o font=monospace:size=12 --window-size-pixels={HARNESS_W}x{HARNESS_H} "
             f"bash -l {shlex.quote(posixpath.join(work, 'harness.sh'))} >/dev/null 2>&1; "
             "sleep 2; "
             f"hyprctl dispatch 'hl.dsp.window.float({{ action = \"on\", window = \"{cls}\" }})' >/dev/null; "
-            f"hyprctl dispatch 'hl.dsp.window.resize({{ x = 1160, y = 706, window = \"{cls}\" }})' >/dev/null; "
+            f"hyprctl dispatch 'hl.dsp.window.resize({{ x = {HARNESS_W}, y = {HARNESS_H}, window = \"{cls}\" }})' >/dev/null; "
             f"hyprctl dispatch 'hl.dsp.window.center({{ window = \"{cls}\" }})' >/dev/null",
             timeout=40)
         if rc != 0:

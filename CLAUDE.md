@@ -471,11 +471,15 @@ example `qwen3.8:27b-64k@pi`. That keeps the cell key unique and makes the UI, t
 `lift_test.py` report lift per model per harness with no change to any of them.
 
 **How a case runs** (`VM.run_typed` in `skillbench/app/vm.py`): a floating `foot` terminal
-with app id `sb-harness`, 1160x706 on the 1280x800 desktop, starts the harness's own TUI.
+with app id `sb-harness`, 1160x560 on a 1260x640 desktop, starts the harness's own TUI.
+The desktop is 1260x640 because that is the picture area of one gliff window in the two by
+two grid on the 2560x1440 monitor, so nothing is letterboxed and a VM pixel is a screen
+pixel. The mode is set live at the start of every case (`SB_VM_MODE`) and never written to
+`monitors.lua`, which the monitor tasks ask the agent to edit.
 The prompt is typed with `wtype`, Return submits it, and the harness's session record says
 when the turn is over. A `grim` screenshot is kept per case under `skillbench/data/shots/`.
 Everything happens inside the guest over ssh, because the container has no libvirt access.
-Five things here were each found by getting them wrong:
+Eight things here were each found by getting them wrong:
 
 - **Never feed `wtype` from stdin.** `wtype -` on wtype 0.4 drops every character that first
   appears after the first chunk it reads, at any typing speed. A prompt arrived as "esole it.
@@ -493,6 +497,20 @@ Five things here were each found by getting them wrong:
 - **Both pi arms pass `--no-skills`**, and the skill arm adds `--skill <bundle>`. Omarchy
   links its own skills into `~/.pi/agent/skills`, and on 4.5 into `~/.claude/skills` as well
   as `~/.agents/skills`, so the typed opencode arm clears both of those directories.
+
+- **Clear the desktop before every case** (`VM.clear_desktop`). Agents leave things on
+  screen. In run 59 one tested its new keybinding by sending keys itself, which opened
+  terminals and left Omarchy's System menu holding focus, and the next two cases on that VM
+  could not be typed. The menu is a layer, an Escape key did not close it, and
+  `omarchy-shell shell hide omarchy.menu` does.
+- **Reset the VMs before a run that is going to be cited.** The baseline every case is
+  restored to is a tar taken at run start, so whatever an earlier session left in the
+  restore paths becomes the starting state. Run 59's `binding-user-tree` scored 3 of 3 on
+  all four arms because the binding was already there from a demo that afternoon.
+- **Do not change the screen mode while `omarchy-theme-set` is still switching.** That
+  sequence hung Hyprland on test2 on 2026-11-30, likely the same hang that took test2 and
+  test4 out during run 59. `hyprctl` stops answering and only a reboot recovers the VM.
+  Every `hyprctl eval` that sets a mode runs under `timeout`.
 
 **Watching.** `tools/view-test-vms.sh` opens one gliff window per VM. The project's gliff
 client is separate from the operator's personal one: each window runs with its own

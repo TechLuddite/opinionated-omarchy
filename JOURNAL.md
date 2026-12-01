@@ -175,7 +175,32 @@ is the reference. This entry records what was done and what is still open. The w
 task on one model at one repeat, so it supports no claim about the skill. Neither run is in the
 tracked export yet, so no figure from them appears here or on the results page.
 
+**Run 59 is void, and it was worth running.** It was `omarchy-agentic-config` on the same
+model, three tasks across the four VMs. Seven of its twelve cases errored and none of its scores
+should be used, for four separate reasons:
+
+- **The VMs were not clean.** `binding-user-tree` passed 3 of 3 on every arm because the binding
+  was already in `bindings.lua` from a demo earlier that day, and the run's baseline captured it.
+- **An agent drove the desktop.** opencode with no skill tested its keybinding by sending keys
+  itself. It opened terminals and Omarchy's System menu, and the menu held focus, so the next two
+  cases on that VM failed the focus guard and typed nothing. That is the guard working.
+- **Two VMs lost Hyprland.** test2 and test4 stopped answering `hyprctl` during the monitor task
+  and had to be rebooted. A mode change made while a theme switch was still running reproduced
+  the hang on test2 afterwards. The cause is likely that race and is not confirmed.
+- **opencode needed more than 600 seconds** on a task pi finished in under two minutes.
+
+One observation from it is worth following up with a clean run. On `monitor-persist`, pi with
+the skill wrote `position = "right of Virtual-1"` into `monitors.lua`, which Hyprland rejects,
+and pi without the skill completed the task. It is a single case and the VM state was not clean.
+
+Fixes made after it: the desktop is cleared before every case, earlier opencode sessions are
+deleted before each case, the VM screen is 1260x640 so each gliff window is filled edge to edge,
+and mode changes run under a timeout.
+
 **Open, in the order I would take them.**
+
+0. Reset all four VMs to a clean image in the standard look, save goldens for them, and re-run
+   `omarchy-agentic-config`. Nothing typed so far has run from a clean machine.
 
 1. Run the remaining agentic benches typed, then the chat-lane benches. A chat-lane task asks for
    commands, and an agent with a shell may run them, so those benches need restore paths or a

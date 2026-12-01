@@ -29,6 +29,9 @@
 
 set -euo pipefail
 SSH_USER=techluddite
+# The picture area of one gliff window in the two by two grid on a 2560x1440 monitor.
+# Set live only: the bench sets it again at the start of every case.
+MODE=${SB_VM_MODE:-1260x640@60}
 declare -A THEME=( [1]="Tokyo Night" [2]="Solitude" [3]="Gruvbox" [4]="Nord" )
 
 VMS=("$@")
@@ -52,8 +55,13 @@ for N in "${VMS[@]}"; do
     export HYPRLAND_INSTANCE_SIGNATURE=\$(ls -t \$XDG_RUNTIME_DIR/hypr | head -1)
     systemctl --user disable --now bench-mirror.service >/dev/null 2>&1 || true
     [[ -e ~/.local/state/omarchy/toggles/bar-off ]] && omarchy-toggle-bar >/dev/null 2>&1
+    # The mode goes first and the theme second, with a pause between. A mode change
+    # made while omarchy-theme-set was still switching hung Hyprland on test2 on
+    # 2026-11-30: hyprctl stopped answering and the VM needed a reboot.
+    timeout 15 hyprctl eval \"hl.monitor({ output = \\\"\\\", mode = \\\"$MODE\\\", position = \\\"auto\\\", scale = 1 })\" >/dev/null 2>&1
+    sleep 2
     omarchy-theme-set \"$theme\" >/dev/null 2>&1
     sleep 3
-    echo \"\$(hostname): theme \$(cat ~/.local/state/omarchy/current/theme.name), bar \$([[ -e ~/.local/state/omarchy/toggles/bar-off ]] && echo off || echo on), mirror \$(systemctl --user is-enabled bench-mirror.service 2>/dev/null || echo absent)\"
+    echo \"\$(hostname): mode \$(hyprctl -j monitors | jq -r \".[0]|\\\"\\(.width)x\\(.height)\\\"\"), theme \$(cat ~/.local/state/omarchy/current/theme.name), bar \$([[ -e ~/.local/state/omarchy/toggles/bar-off ]] && echo off || echo on), mirror \$(systemctl --user is-enabled bench-mirror.service 2>/dev/null || echo absent)\"
   '"
 done

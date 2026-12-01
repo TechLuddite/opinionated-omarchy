@@ -473,6 +473,11 @@ def _typed_opencode(model, skill_dir, work, variant, num_ctx):
     if skill_dir:
         name = variant.split(":", 1)[-1].split("+", 1)[0].replace("-full", "") or "skill"
         parts.append(f"ln -sfn {shlex.quote(skill_dir)} ~/.agents/skills/{shlex.quote(name)}")
+    # Earlier sessions are deleted first. The TUI opens with a tab for each one it
+    # remembers, so without this every case starts with the previous cases on screen.
+    parts.append(
+        'cd "$HOME" && for s in $(opencode session list --standalone --format json 2>/dev/null'
+        " | jq -r '.[].id'); do opencode session delete \"$s\" --standalone >/dev/null 2>&1; done")
     # The session this case creates is found by being newer than the newest one before it.
     parts.append(f'cd "$HOME" && {newest} > {shlex.quote(work)}/before')
     prepare = " && ".join(parts)
