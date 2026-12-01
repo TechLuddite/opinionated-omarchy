@@ -1087,6 +1087,10 @@ The last two matter because the shipped release and `quattro` diverge. A bug can
 and still be live on every machine running the release. For a bug like that we post nothing, and the
 corpus says which release will fix it.
 
+**The catalog of all upstream work is `writeups/upstream/README.md`.** It lists what was
+posted, withheld, decided against and retracted, and the candidates still being weighed. Add a
+candidate there the day it is seen, and never delete a row.
+
 Then follow the method in the 2026-09-14/15 journal session. Reproduce on a test VM, never the
 workstation. Run two independent adversarial reviews on different models, with the claim most likely
 to be false named in the prompt. Name the drafting and reviewing models in the post. Send anything
