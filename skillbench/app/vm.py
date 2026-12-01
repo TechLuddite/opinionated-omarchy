@@ -327,7 +327,16 @@ class VM:
         await asyncio.sleep(startup)
 
         if not await self._harness_focused():
-            raise VMError(f"{self.name}: the harness terminal is not focused; nothing was typed")
+            # Once more after a pause, then give up with what was on screen, because
+            # "not focused" alone does not say what took the keyboard.
+            await asyncio.sleep(5)
+            if not await self._harness_focused():
+                _, seen = await self.run(
+                    SESSION_ENV + "timeout 5 hyprctl -j activewindow | jq -c '[.class,.title]'; "
+                    "timeout 5 hyprctl -j layers | jq -r '.[].levels[][]?.namespace' | tr '\n' ' '; "
+                    "timeout 5 hyprctl -j clients | jq -c '[.[]|.class]'", timeout=30)
+                raise VMError(f"{self.name}: the harness terminal is not focused; nothing was "
+                              f"typed. On screen: {' '.join(seen.split())[:200]}")
         # One line: Return submits, so a newline inside the prompt would send half of it.
         # The text goes to the VM as a FILE and reaches wtype as one argument. `wtype -`
         # (stdin) is not usable: wtype 0.4 builds its keymap from the first chunk it
@@ -352,7 +361,7 @@ class VM:
             if code == 0:
                 timed_out = False
                 break
-        await self.run(SESSION_ENV + f"grim {shlex.quote(posixpath.join(work, 'final.png'))}",
+        await self.run(SESSION_ENV + f"timeout 15 grim {shlex.quote(posixpath.join(work, 'final.png'))}",
                        timeout=30)
         return timed_out
 
@@ -378,9 +387,14 @@ class VM:
         if not paths:
             return
         removals = " ".join(shlex.quote(p) for p in paths)
+        # The baseline must be there BEFORE anything is removed. It lives under /tmp,
+        # which is tmpfs, so a VM that rebooted mid-run has none. The old form removed
+        # the paths and then ignored tar's failure, which would have deleted
+        # ~/.config/hypr and the rest on every later case and restored nothing.
+        tar = shlex.quote(self._baseline_tar())
         await self.check(
-            f"cd $HOME && rm -rf {removals} && "
-            f"tar -xf {shlex.quote(self._baseline_tar())} -C $HOME 2>/dev/null || true",
+            f"test -s {tar} || {{ echo 'no baseline at {self._baseline_tar()}: was the VM rebooted?'; exit 3; }}; "
+            f"cd $HOME && rm -rf {removals} && tar -xf {tar} -C $HOME",
             timeout=180)
         # Removing ~/.config/hypr, even for the instant before tar puts it back, makes
         # Hyprland reload a config that is not there. It then sits in "emergency mode"

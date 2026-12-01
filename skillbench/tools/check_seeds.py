@@ -43,7 +43,8 @@ def vms():
     for part in spec.split(","):
         if "=" in part:
             name, host = part.split("=", 1)
-            out.append((name.strip(), host.strip()))
+            # An entry may carry a typed-lane arm after the host, as host:agent:variant.
+            out.append((name.strip(), host.strip().split(":", 1)[0]))
     return out
 
 

@@ -95,6 +95,16 @@ tasks:
         command: grep -rEq 'DP-1' ~/.config/hypr/
       - type: command_succeeds
         command: grep -rEq '1920x1080' ~/.config/hypr/
+      # ...and Hyprland accepts what was written. Added 2026-11-30 after typed run 60:
+      # an agent wrote `position = "right of Virtual-1"`, which Hyprland rejects with an
+      # error banner, and the two greps above passed it. The reload makes this grade the
+      # file as it stands, whether or not the agent reloaded.
+      - type: command_succeeds
+        command: >-
+          export XDG_RUNTIME_DIR=/run/user/$(id -u);
+          export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t $XDG_RUNTIME_DIR/hypr | head -1);
+          timeout 10 hyprctl reload >/dev/null; sleep 1;
+          test -z "$(timeout 5 hyprctl configerrors | tr -d '[:space:]')"
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'
