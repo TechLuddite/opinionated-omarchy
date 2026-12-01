@@ -269,6 +269,19 @@ VM, or whether rebooting during the update's last step did. The next step is to 
 update on a clone and let it finish and reboot by itself, then compare. Nothing here is fit to
 report upstream until that is done.
 
+**The retest reproduced it (2026-12-01, 00:55).** test5 was cloned from test3's 4.5.0-3 golden
+image, moved to the `rc` channel and updated. This time the update ran to its own reboot prompt,
+the prompt was answered yes, and the VM rebooted by itself. It stopped at the same line,
+`BdsDxe: starting Boot0003 "Limine"`. So the early reboot on test3 was not the cause: two VMs
+updated from 4.5.0-3 to 4.6.0rc2-1 both fail to boot. test5 is shut off with its disk kept.
+
+What is still not known is which property of these VMs matters. They differ from an ordinary
+install in three ways that could each be the trigger: the OVMF secure-boot firmware with no
+enrolled keys, the virtio display with a 1260x640 preferred mode, and an install that began
+from the 4.0.1 ISO. The next step is to boot the kept disk with the stock display mode, and to
+read what the update changed under `/boot`. Then check the tracker fresh before drafting
+anything for upstream.
+
 **Open, in the order I would take them.**
 
 0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
