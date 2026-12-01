@@ -437,7 +437,9 @@ def _typed_pi(model, skill_dir, work):
     # --no-skills on BOTH arms: Omarchy links its own skills into ~/.pi/agent/skills, so
     # discovery would hand the bare arm the skill and hand the skill arm two copies. The
     # skill arm then loads exactly the pinned bundle with --skill.
-    argv = ["pi", "--provider", "ollama", "--model", tag, "--thinking", "off",
+    # --offline stops pi's startup network work, which includes updating itself. The
+    # VMs' pi went from 1.5.1 to 1.7.0 during the first day of typed runs.
+    argv = ["pi", "--offline", "--provider", "ollama", "--model", tag, "--thinking", "off",
             "--session-dir", shlex.quote(f"{work}/session"), "--no-skills"]
     if skill_dir:
         argv += ["--skill", shlex.quote(skill_dir)]
@@ -473,11 +475,10 @@ def _typed_opencode(model, skill_dir, work, variant, num_ctx):
     if skill_dir:
         name = variant.split(":", 1)[-1].split("+", 1)[0].replace("-full", "") or "skill"
         parts.append(f"ln -sfn {shlex.quote(skill_dir)} ~/.agents/skills/{shlex.quote(name)}")
-    # Earlier sessions are deleted first. The TUI opens with a tab for each one it
-    # remembers, so without this every case starts with the previous cases on screen.
-    parts.append(
-        'cd "$HOME" && for s in $(opencode session list --standalone --format json 2>/dev/null'
-        " | jq -r '.[].id'); do opencode session delete \"$s\" --standalone >/dev/null 2>&1; done")
+    # opencode's session store is removed, so the TUI opens with no earlier case as a
+    # tab. `opencode session delete` in a loop was tried first and left sessions behind.
+    # Nothing else of ours lives in that database: the provider is in opencode.json.
+    parts.append("rm -f ~/.local/share/opencode/opencode.db*")
     # The session this case creates is found by being newer than the newest one before it.
     parts.append(f'cd "$HOME" && {newest} > {shlex.quote(work)}/before')
     prepare = " && ".join(parts)
@@ -582,6 +583,10 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         else:
             raise vm.VMError(f"{machine.name}: no typed driver for agent {agent!r}")
         await machine.check(prepare, timeout=90)
+        # mise can move a harness to a new release between cases, so each case says
+        # which one it ran.
+        _, ver = await machine.run(f"{agent} --version 2>&1 | head -1", timeout=30)
+        request["agent_version"] = ver.strip()[:60]
 
         limit = params.get("agent_timeout") or AGENT_TIMEOUT
         timed_out = await machine.run_typed(window, launch, task["prompt"], done, timeout=limit)

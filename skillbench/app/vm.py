@@ -93,7 +93,9 @@ HARNESS_APP_ID = "sb-harness"
 # the start of every case and never written to ~/.config/hypr/monitors.lua, because that
 # file is what the monitor tasks ask the agent to edit.
 VM_MODE = os.environ.get("SB_VM_MODE", "1260x640@60")
-HARNESS_W, HARNESS_H = 1160, 560
+# An even 40 px of desktop shows on every side below the 26 px bar: the operator wants
+# the harness to take most of the room and the background to stay visible around it.
+HARNESS_W, HARNESS_H = 1180, 534
 
 # What a command needs to reach the VM's graphical session from ssh. None of it is in
 # a login shell's environment, because the session belongs to a different process tree.

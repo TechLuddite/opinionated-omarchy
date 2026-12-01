@@ -471,7 +471,7 @@ example `qwen3.8:27b-64k@pi`. That keeps the cell key unique and makes the UI, t
 `lift_test.py` report lift per model per harness with no change to any of them.
 
 **How a case runs** (`VM.run_typed` in `skillbench/app/vm.py`): a floating `foot` terminal
-with app id `sb-harness`, 1160x560 on a 1260x640 desktop, starts the harness's own TUI.
+with app id `sb-harness`, 1180x534 on a 1260x640 desktop, which leaves 40 px of background on every side, starts the harness's own TUI.
 The desktop is 1260x640 because that is the picture area of one gliff window in the two by
 two grid on the 2560x1440 monitor, so nothing is letterboxed and a VM pixel is a screen
 pixel. The mode is set live at the start of every case (`SB_VM_MODE`) and never written to

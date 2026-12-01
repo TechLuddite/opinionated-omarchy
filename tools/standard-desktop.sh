@@ -60,8 +60,11 @@ for N in "${VMS[@]}"; do
     # 2026-11-30: hyprctl stopped answering and the VM needed a reboot.
     timeout 15 hyprctl eval \"hl.monitor({ output = \\\"\\\", mode = \\\"$MODE\\\", position = \\\"auto\\\", scale = 1 })\" >/dev/null 2>&1
     sleep 2
-    omarchy-theme-set \"$theme\" >/dev/null 2>&1
+    # Only when it differs: setting the theme that is already active advances to its
+    # next wallpaper, and the wallpaper is part of the look.
+    want=\$(echo \"$theme\" | tr \"A-Z \" \"a-z-\")
+    [[ \$(cat ~/.local/state/omarchy/current/theme.name) == \"\$want\" ]] || omarchy-theme-set \"$theme\" >/dev/null 2>&1
     sleep 3
-    echo \"\$(hostname): mode \$(hyprctl -j monitors | jq -r \".[0]|\\\"\\(.width)x\\(.height)\\\"\"), theme \$(cat ~/.local/state/omarchy/current/theme.name), bar \$([[ -e ~/.local/state/omarchy/toggles/bar-off ]] && echo off || echo on), mirror \$(systemctl --user is-enabled bench-mirror.service 2>/dev/null || echo absent)\"
+    echo \"\$(hostname): mode \$(hyprctl -j monitors | jq -r \".[0]|\\\"\\(.width)x\\(.height)\\\"\"), theme \$(cat ~/.local/state/omarchy/current/theme.name), bar \$([[ -e ~/.local/state/omarchy/toggles/bar-off ]] && echo off || echo on), mirror \$(systemctl --user is-enabled bench-mirror.service 2>/dev/null || true)\"
   '"
 done
