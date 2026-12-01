@@ -34,15 +34,15 @@ pass() {
     # A VM that has locked, or whose shell has idle switched back on, is put right
     # here. This needs no click, so it does not wait for the workspace to be showing.
     # The password is the test VMs' published one. See "Credentials" in CLAUDE.md.
-    ssh -o BatchMode=yes -o ConnectTimeout=4 "$SSH_USER@$ip" 'bash -lc "
+    timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=4 "$SSH_USER@$ip" 'bash -lc "
       export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=wayland-1
       export HYPRLAND_INSTANCE_SIGNATURE=\$(ls -t \$XDG_RUNTIME_DIR/hypr | head -1)
-      omarchy-shell -q idle disable >/dev/null 2>&1
+      timeout 8 omarchy-shell -q idle disable >/dev/null 2>&1
       if timeout 8 omarchy-hyprland-session-locked; then
         wtype -k Return; sleep 1; wtype -d 40 omarchytest; sleep 0.3; wtype -k Return; echo unlocked
       fi"' 2>/dev/null | grep -q unlocked && echo "$(date +%H:%M:%S) unlocked $ip"
     [[ " $active " == *" $ws "* ]] || continue
-    n=$(ssh -o BatchMode=yes -o ConnectTimeout=4 "$SSH_USER@$ip" 'pgrep -c gliff-server' 2>/dev/null | tail -1)
+    n=$(timeout 15 ssh -o BatchMode=yes -o ConnectTimeout=4 "$SSH_USER@$ip" 'pgrep -c gliff-server' 2>/dev/null | tail -1)
     [[ $n == 0 ]] || continue                 # empty means ssh failed: the VM is not up yet
     pos=$(hyprctl -j cursorpos | jq -r '"\(.x) \(.y)"')
     hyprctl dispatch "hl.dsp.cursor.move({ x = $((x + 78)), y = $((y + 22)) })" >/dev/null
