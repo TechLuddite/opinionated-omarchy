@@ -59,6 +59,20 @@ class VMError(RuntimeError):
     pass
 
 
+def _parse_hosts(raw):
+    """'test4=172.20.20.131,test5=10.0.0.2' -> {'test4': '172.20.20.131', ...}"""
+    out = {}
+    for chunk in (raw or "").split(","):
+        name, _, host = chunk.strip().partition("=")
+        if name and host:
+            out[name.strip()] = host.strip()
+    return out
+
+
+# Per-VM Ollama address, for VMs that do not sit on the workstation's libvirt bridge.
+OLLAMA_HOSTS = _parse_hosts(os.environ.get("SB_VM_OLLAMA_HOSTS", ""))
+
+
 def _parse_targets(raw):
     """'test1=192.168.122.177,test2=192.168.122.112:pi:skill:omarchy' -> [(name, host, agent, variant), ...]
 
@@ -114,6 +128,9 @@ class VM:
         self.user = user
         self.agent = agent              # typed lane only: the harness this VM runs
         self.variant = variant          # typed lane only: the skill variant it runs
+        # Where THIS VM reaches Ollama. None means the runner's default, the libvirt
+        # bridge address. A VM on another host needs the workstation's LAN address.
+        self.ollama_host = OLLAMA_HOSTS.get(name)
 
     def __repr__(self):
         return f"<VM {self.name} {self.host}>"

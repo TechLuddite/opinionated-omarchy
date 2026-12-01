@@ -37,8 +37,14 @@ declare -A THEME=( [1]="Tokyo Night" [2]="Solitude" [3]="Gruvbox" [4]="Nord" )
 VMS=("$@")
 (( ${#VMS[@]} )) || VMS=(1 2 3 4)
 
+# A VM that runs on another host has no lease here. Its address comes from
+# ~/.local/share/opinionated-omarchy/remote-vms, one "<number> <address>" per line.
 vm_ip() {
-  local mac
+  local mac remote="$HOME/.local/share/opinionated-omarchy/remote-vms"
+  if [[ -f $remote ]] && grep -q "^$1 " "$remote"; then
+    awk -v n="$1" '$1 == n { print $2 }' "$remote"
+    return
+  fi
   mac=$(sudo virsh domiflist "opinionated-omarchy-test$1" | awk '$2 == "network" { print $5 }')
   sudo virsh net-dhcp-leases default | awk -v m="$mac" '$3 == m { sub(/\/.*/, "", $5); ip = $5 } END { print ip }'
 }

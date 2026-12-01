@@ -517,6 +517,25 @@ Eight things here were each found by getting them wrong:
   test4 out during run 59. `hyprctl` stops answering and only a reboot recovers the VM.
   Every `hyprctl eval` that sets a mode runs under `timeout`.
 
+**test4 runs on nexus1 since 2026-11-30.** The workstation has 31 GiB of RAM, and four 4 GiB
+VMs beside a loaded 27B model left 1 GiB available with 8 GiB in swap. nexus1 has room for
+one VM and no more: it has 15 GiB and also runs the `substrata` VM, and it had 3 GiB
+available with test4 up. What differs for a VM there:
+
+- It is on nexus1's LAN bridge `br0`, so its address is a LAN DHCP lease, `172.20.20.85` when
+  it was moved. Nothing reserves that address. `~/.local/share/opinionated-omarchy/remote-vms`
+  tells the VM scripts where it is, and `SB_VMS` carries the same address.
+- It reaches Ollama at the workstation's LAN address, set per VM in `SB_VM_OLLAMA_HOSTS`. The
+  workstation's `ufw` allows that one address to port 11434.
+- nexus1's QEMU has no virtio display device and no TPM emulator, because the
+  `qemu-hw-display-virtio-vga` and `swtpm` packages are not installed there. The domain uses
+  the standard `vga` model, which still honours the 1260x640 resolution, and has no TPM.
+- Its CPU is a Ryzen 7 2700, so **test4's timings are not comparable** with the other three.
+  The machine-state grades are.
+- The workstation still has a `opinionated-omarchy-test4` domain, shut off, and its golden
+  image. Do not start it while the nexus1 copy is in use: both have the same name and MAC.
+  `tools/view-test-vms.sh` skips starting a VM listed in `remote-vms`.
+
 **Watching.** `tools/view-test-vms.sh` opens one gliff window per VM. The project's gliff
 client is separate from the operator's personal one: each window runs with its own
 `XDG_CONFIG_HOME` under `~/.local/share/opinionated-omarchy/gliff-xdg/`, because gliff

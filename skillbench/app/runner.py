@@ -424,14 +424,16 @@ async def _one_agentic_case(pool, run_id, bench, task, model, variant, repeat_id
 # groups by model and compares variants, the UI, the export and lift_test.py, reports
 # lift per model per harness with no change.
 
-def _typed_pi(model, skill_dir, work):
+def _typed_pi(model, skill_dir, work, ollama_host=None):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive pi."""
     tag = shlex.quote(model)
     models_json = "~/.pi/agent/models.json"
     # pi only offers a model its models.json declares. Idempotent, so a VM provisioned
     # before a tag existed still gets it.
+    base = shlex.quote(f"http://{ollama_host or VM_OLLAMA_HOST}:11434/v1")
     prepare = (
-        f"jq --arg m {tag} 'if any(.providers.ollama.models[]; .id == $m) then . "
+        f"jq --arg m {tag} --arg b {base} '.providers.ollama.baseUrl = $b | "
+        f"if any(.providers.ollama.models[]; .id == $m) then . "
         f"else .providers.ollama.models += [{{id: $m}}] end' {models_json} > {models_json}.tmp "
         f"&& mv {models_json}.tmp {models_json} && rm -rf {shlex.quote(work)}/session")
     # --no-skills on BOTH arms: Omarchy links its own skills into ~/.pi/agent/skills, so
@@ -450,7 +452,7 @@ def _typed_pi(model, skill_dir, work):
     return prepare, launch, done, f'cat "{session}"'
 
 
-def _typed_opencode(model, skill_dir, work, variant, num_ctx):
+def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive opencode."""
     entry = {"name": model}
     if num_ctx:
@@ -460,7 +462,7 @@ def _typed_opencode(model, skill_dir, work, variant, num_ctx):
         "permission": {"external_directory": {"*": "allow"}},
         "provider": {"ollama": {
             "npm": "@ai-sdk/openai-compatible", "name": "Ollama",
-            "options": {"baseURL": f"http://{VM_OLLAMA_HOST}:11434/v1"},
+            "options": {"baseURL": f"http://{ollama_host or VM_OLLAMA_HOST}:11434/v1"},
             "models": {model: entry}}}}, separators=(",", ":"))
     newest = ("opencode session list --standalone --format json -n 1 2>/dev/null"
               " | jq -r '.[0].id // empty'")
@@ -582,9 +584,10 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         await machine.run(f"mkdir -p {shlex.quote(work)}", timeout=30)
         if agent == "opencode":
             prepare, launch, done, transcript = _typed_opencode(
-                model, skill_dir, work, variant, await _num_ctx(model))
+                model, skill_dir, work, variant, await _num_ctx(model), machine.ollama_host)
         elif agent == "pi":
-            prepare, launch, done, transcript = _typed_pi(model, skill_dir, work)
+            prepare, launch, done, transcript = _typed_pi(model, skill_dir, work,
+                                                          machine.ollama_host)
         else:
             raise vm.VMError(f"{machine.name}: no typed driver for agent {agent!r}")
         await machine.check(prepare, timeout=90)

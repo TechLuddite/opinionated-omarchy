@@ -43,15 +43,24 @@ fi
 
 # Looked up by MAC address, because the lease table's hostname column is empty
 # for a VM whose lease predates its hostname, and wrong for a fresh clone.
+# A VM that runs on another host has no lease here. Its address comes from
+# ~/.local/share/opinionated-omarchy/remote-vms, one "<number> <address>" per line.
 vm_ip() {
-  local mac
+  local mac remote="$HOME/.local/share/opinionated-omarchy/remote-vms"
+  if [[ -f $remote ]] && grep -q "^$1 " "$remote"; then
+    awk -v n="$1" '$1 == n { print $2 }' "$remote"
+    return
+  fi
   mac=$(sudo virsh domiflist "opinionated-omarchy-test$1" | awk '$2 == "network" { print $5 }')
   sudo virsh net-dhcp-leases default | awk -v m="$mac" '$3 == m { sub(/\/.*/, "", $5); ip = $5 } END { print ip }'
 }
 
 for N in "${VMS[@]}"; do
   dom="opinionated-omarchy-test$N"
-  if ! sudo virsh domstate "$dom" 2>/dev/null | grep -q running; then
+  # Never start the local copy of a VM that runs on another host.
+  remote_vm=0
+  grep -qs "^$N " "$CONF_DIR/remote-vms" && remote_vm=1
+  if (( ! remote_vm )) && ! sudo virsh domstate "$dom" 2>/dev/null | grep -q running; then
     echo "$dom is not running; starting it" >&2
     sudo virsh start "$dom" >/dev/null
   fi
