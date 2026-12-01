@@ -761,3 +761,10 @@ def test_a_model_on_another_host_server_gets_its_own_provider(monkeypatch):
                                               "none", 65536, "10.0.0.1")
     assert "hostllm/inkling-2-mini-64k" in prepare and "http://10.0.0.1:8081/v1" in prepare
     assert runner._parse_openai_models("a=1:2, b=3, bad") == {"a": (1, 2), "b": (3, None)}
+
+
+def test_a_vm_can_be_pinned_to_one_model(monkeypatch):
+    from app import vm
+    monkeypatch.setattr(vm, "VM_MODELS", {"a": "inkling-2-mini-64k"})
+    pool = vm.Pool("a=1.2.3.4:pi:none, b=5.6.7.8:pi:none")
+    assert [(v.name, v.model) for v in pool.vms] == [("a", "inkling-2-mini-64k"), ("b", None)]

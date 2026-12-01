@@ -690,6 +690,8 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
                 for machine in machines:                # the VMs take turns
                     if run_id in _stopping:
                         return
+                    if machine.model and machine.model != model:
+                        continue                        # this VM is pinned to another model
                     if (task["id"], f"{model}@{machine.agent}", machine.variant, idx) in done:
                         continue
                     await _one_typed_case(machine, run_id, bench, task, model, idx,

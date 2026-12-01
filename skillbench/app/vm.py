@@ -71,6 +71,8 @@ def _parse_hosts(raw):
 
 # Per-VM Ollama address, for VMs that do not sit on the workstation's libvirt bridge.
 OLLAMA_HOSTS = _parse_hosts(os.environ.get("SB_VM_OLLAMA_HOSTS", ""))
+# Per-VM model pin for typed runs, as name=model. Same shape as the map above.
+VM_MODELS = _parse_hosts(os.environ.get("SB_VM_MODELS", ""))
 
 
 def _parse_targets(raw):
@@ -133,6 +135,9 @@ class VM:
         # Where THIS VM reaches Ollama. None means the runner's default, the libvirt
         # bridge address. A VM on another host needs the workstation's LAN address.
         self.ollama_host = OLLAMA_HOSTS.get(name)
+        # The one model THIS VM runs in a typed run, or None for every model. With it a
+        # suite can give each model its own pair of VMs, one per skill variant.
+        self.model = VM_MODELS.get(name)
 
     def __repr__(self):
         return f"<VM {self.name} {self.host}>"
