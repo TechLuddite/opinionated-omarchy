@@ -222,7 +222,7 @@ lock trap under "Domain facts".
 | | |
 | --- | --- |
 | Domains | `opinionated-omarchy-test1` to `test4`. test3 and test4 are clones of test1's golden image, made on 2026-11-30 with `tools/clone-test-vm.sh` |
-| Version | test1 `4.5.0-3`, kernel `7.2.15-1-omarchy`, opencode `2.2.5` from mise, measured 2026-11-05. test2 `4.0.5-1`, kernel `7.2.8-9-omarchy`, opencode `2.0.32`, measured 2026-10-18 and not updated since. Workstation `4.5.0-3`, kernel `7.2.15-1-omarchy`, since 2026-11-05. Upstream `v4.5.0` since 2026-11-05 |
+| Version | **All four VMs are on the `rc` channel at `4.6.0rc2-1`, kernel `7.3.6-5-omarchy`, since 2026-12-01**, with pi 1.7.0 and opencode 2.4.3 from mise and the seven agent skills that release installs. They are clones of one image and share its machine id on purpose (see `tools/clone-test-vm.sh`). Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The 4.5.0-3 golden images are kept as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and the `golden-test4.qcow2` on the workstation is the older 4.5.0-3 one. The workstation itself is still on stable `4.5.0-3`. Upstream stable is `v4.5.0`, and `v4.6.0-rc2` was published on 2026-12-01 |
 | Spec | 4 GiB RAM, 4 vCPU, 60 GiB btrfs on virtio, UEFI (Limine needs an ESP) |
 | Network | libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP |
 | Console | VNC on `127.0.0.1:5901` to `:5904`, one port per VM |
