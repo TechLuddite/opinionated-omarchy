@@ -748,3 +748,16 @@ def test_typed_pi_never_discovers_installed_skills_on_either_arm():
         assert "--no-skills" in launch
         assert ("--skill /tmp/skillbench/skills/skill_omarchy" in launch) == bool(skill_dir)
         assert "--print" not in launch      # interactive: the prompt is typed, not passed
+
+
+def test_a_model_on_another_host_server_gets_its_own_provider(monkeypatch):
+    from app import runner
+    monkeypatch.setattr(runner, "OPENAI_MODELS", {"inkling-2-mini-64k": (8081, 65536)})
+    assert runner._endpoint("inkling-2-mini-64k", "10.0.0.1") == ("hostllm", "http://10.0.0.1:8081/v1", 65536)
+    assert runner._endpoint("qwen3.8:27b-64k", "10.0.0.1")[:2] == ("ollama", "http://10.0.0.1:11434/v1")
+    _, launch, _, _ = runner._typed_pi("inkling-2-mini-64k", None, "/tmp/skillbench/t-0", "10.0.0.1")
+    assert "--provider hostllm" in launch
+    prepare, _, _, _ = runner._typed_opencode("inkling-2-mini-64k", None, "/tmp/skillbench/t-0",
+                                              "none", 65536, "10.0.0.1")
+    assert "hostllm/inkling-2-mini-64k" in prepare and "http://10.0.0.1:8081/v1" in prepare
+    assert runner._parse_openai_models("a=1:2, b=3, bad") == {"a": (1, 2), "b": (3, None)}

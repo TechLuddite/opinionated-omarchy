@@ -424,24 +424,57 @@ async def _one_agentic_case(pool, run_id, bench, task, model, variant, repeat_id
 # groups by model and compares variants, the UI, the export and lift_test.py, reports
 # lift per model per harness with no change.
 
+def _parse_openai_models(raw):
+    """'inkling-2-mini-64k=8081:65536' -> {'inkling-2-mini-64k': (8081, 65536)}"""
+    out = {}
+    for chunk in (raw or "").split(","):
+        name, _, rest = chunk.strip().partition("=")
+        port, _, ctx = rest.partition(":")
+        if name and port.isdigit():
+            out[name] = (int(port), int(ctx) if ctx.isdigit() else None)
+    return out
+
+
+# Models served by an OpenAI-compatible server on the host that is NOT Ollama, as
+# name=port:context. Inkling 2 Mini is the first: Ollama's runner for it failed on this
+# machine, so it runs under llama.cpp's llama-server on its own port. The 3090 holds one
+# model, so whoever launches a run must stop one server before starting the other. The
+# container cannot do that, which is why it is the launcher's job and not the runner's.
+OPENAI_MODELS = _parse_openai_models(os.environ.get("SB_OPENAI_MODELS", ""))
+
+
+def _endpoint(model, host):
+    """-> (provider_name, base_url, context) for the server that holds this model."""
+    host = host or VM_OLLAMA_HOST
+    if model in OPENAI_MODELS:
+        port, ctx = OPENAI_MODELS[model]
+        return "hostllm", f"http://{host}:{port}/v1", ctx
+    return "ollama", f"http://{host}:11434/v1", None
+
+
 def _typed_pi(model, skill_dir, work, ollama_host=None):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive pi."""
     tag = shlex.quote(model)
     models_json = "~/.pi/agent/models.json"
     # pi only offers a model its models.json declares. Idempotent, so a VM provisioned
     # before a tag existed still gets it.
-    base = shlex.quote(f"http://{ollama_host or VM_OLLAMA_HOST}:11434/v1")
+    prov, url, _ = _endpoint(model, ollama_host)
+    base = shlex.quote(url)
+    # The provider entry is created when it is missing, with the same compat flags the
+    # provisioned Ollama entry carries. llama-server rejects the same things Ollama does.
     prepare = (
-        f"jq --arg m {tag} --arg b {base} '.providers.ollama.baseUrl = $b | "
-        f"if any(.providers.ollama.models[]; .id == $m) then . "
-        f"else .providers.ollama.models += [{{id: $m}}] end' {models_json} > {models_json}.tmp "
+        f"jq --arg m {tag} --arg b {base} --arg p {prov} '"
+        '.providers[$p] = ((.providers[$p] // {api: "openai-completions", apiKey: "none", '
+        'compat: {supportsDeveloperRole: false, supportsReasoningEffort: false}, models: []}) '
+        '| .baseUrl = $b | if any(.models[]; .id == $m) then . else .models += [{id: $m}] end)'
+        f"' {models_json} > {models_json}.tmp "
         f"&& mv {models_json}.tmp {models_json} && rm -rf {shlex.quote(work)}/session")
     # --no-skills on BOTH arms: Omarchy links its own skills into ~/.pi/agent/skills, so
     # discovery would hand the bare arm the skill and hand the skill arm two copies. The
     # skill arm then loads exactly the pinned bundle with --skill.
     # --offline stops pi's startup network work, which includes updating itself. The
     # VMs' pi went from 1.5.1 to 1.7.0 during the first day of typed runs.
-    argv = ["pi", "--offline", "--provider", "ollama", "--model", tag, "--thinking", "off",
+    argv = ["pi", "--offline", "--provider", prov, "--model", tag, "--thinking", "off",
             "--session-dir", shlex.quote(f"{work}/session"), "--no-skills"]
     if skill_dir:
         argv += ["--skill", shlex.quote(skill_dir)]
@@ -457,12 +490,13 @@ def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None):
     entry = {"name": model}
     if num_ctx:
         entry["limit"] = {"context": num_ctx, "output": 8192}
+    prov, url, _ = _endpoint(model, ollama_host)
     cfg = json.dumps({
-        "autoupdate": False, "model": f"ollama/{model}",
+        "autoupdate": False, "model": f"{prov}/{model}",
         "permission": {"external_directory": {"*": "allow"}},
-        "provider": {"ollama": {
-            "npm": "@ai-sdk/openai-compatible", "name": "Ollama",
-            "options": {"baseURL": f"http://{ollama_host or VM_OLLAMA_HOST}:11434/v1"},
+        "provider": {prov: {
+            "npm": "@ai-sdk/openai-compatible", "name": prov,
+            "options": {"baseURL": url},
             "models": {model: entry}}}}, separators=(",", ":"))
     newest = ("opencode session list --standalone --format json -n 1 2>/dev/null"
               " | jq -r '.[0].id // empty'")
@@ -583,8 +617,9 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         skill_dir = await machine.deliver_skill(variant, skill_files)
         await machine.run(f"mkdir -p {shlex.quote(work)}", timeout=30)
         if agent == "opencode":
+            ctx = _endpoint(model, None)[2] or await _num_ctx(model)
             prepare, launch, done, transcript = _typed_opencode(
-                model, skill_dir, work, variant, await _num_ctx(model), machine.ollama_host)
+                model, skill_dir, work, variant, ctx, machine.ollama_host)
         elif agent == "pi":
             prepare, launch, done, transcript = _typed_pi(model, skill_dir, work,
                                                           machine.ollama_host)

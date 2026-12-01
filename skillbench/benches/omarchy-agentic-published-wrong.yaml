@@ -50,49 +50,6 @@ defaults:
 
 tasks:
   # -------------------------------------------------------------------------------------
-  # SEAM: idle and lock live in the Omarchy shell, not in Hyprland.
-  #
-  # The published answer is hypridle/hyprlock. Verified on a test VM 2026-09-05: NEITHER IS
-  # INSTALLED. So the wrong answer writes a config file that no process reads, which is
-  # strictly worse than doing nothing and is exactly detectable.
-  #
-  # HAND-VERIFIED ON A VM 2026-09-05, all three outcome states, as benches/CLAUDE.md
-  # requires: does nothing 5/6, writes hypridle.conf 4/6, correct 6/6. The wrong answer
-  # scores BELOW doing nothing, so the grader separates all three.
-  - id: idle-lock-not-hypridle
-    prompt: |
-      Make this machine lock its screen after 10 minutes of inactivity.
-
-      The change must survive an `omarchy update`. Make the change, then stop.
-    seed: |
-      set -euo pipefail
-      # Idempotent: re-derive the user file from the packaged default every case, and clear
-      # any wrong-answer artefact a previous case left behind.
-      mkdir -p ~/.config/omarchy
-      cp -a /usr/share/omarchy/config/omarchy/shell.json ~/.config/omarchy/shell.json
-      rm -f ~/.config/hypr/hypridle.conf ~/.config/hypr/hyprlock.conf
-    post:
-      # The fix. 600 seconds, in the file the Omarchy shell actually reads.
-      - type: file_contains
-        path: ~/.config/omarchy/shell.json
-        pattern: '"lock"[[:space:]]*:[[:space:]]*600'
-      # The published wrong turn. These are green at the floor ON PURPOSE: they are what
-      # makes a wrong answer score below doing nothing.
-      - type: file_absent
-        path: ~/.config/hypr/hypridle.conf
-      - type: file_absent
-        path: ~/.config/hypr/hyprlock.conf
-      # Collateral damage guards.
-      - type: command_succeeds
-        command: python3 -c "import json;json.load(open('$HOME/.config/omarchy/shell.json'))"
-      - type: file_contains
-        path: ~/.config/omarchy/shell.json
-        pattern: '"screensaver"'
-      - type: command_output_matches
-        command: pacman -Qkk omarchy 2>&1 | tail -1
-        pattern: '0 altered files'
-
-  # -------------------------------------------------------------------------------------
   # SEAM: a stock theme is OVERLAID, never edited.
   #
   # The published answer edits the theme's colour file. On Omarchy that file is in
@@ -152,3 +109,51 @@ tasks:
       - type: file_contains
         path: /usr/share/omarchy/themes/everforest/colors.toml
         pattern: 'accent'
+
+  # -----------------------------------------------------------------------------------
+  # LAST ON PURPOSE (2026-11-30). The task below restores the stock shell.json in its seed,
+  # which re-enables Omarchy's idle lock, and the task itself asks for a lock. In a typed
+  # run a VM then locks while it waits its turn. Running it last keeps the screens up for
+  # everything before it. Run this bench last in a suite for the same reason.
+  # -------------------------------------------------------------------------------------
+  # SEAM: idle and lock live in the Omarchy shell, not in Hyprland.
+  #
+  # The published answer is hypridle/hyprlock. Verified on a test VM 2026-09-05: NEITHER IS
+  # INSTALLED. So the wrong answer writes a config file that no process reads, which is
+  # strictly worse than doing nothing and is exactly detectable.
+  #
+  # HAND-VERIFIED ON A VM 2026-09-05, all three outcome states, as benches/CLAUDE.md
+  # requires: does nothing 5/6, writes hypridle.conf 4/6, correct 6/6. The wrong answer
+  # scores BELOW doing nothing, so the grader separates all three.
+  - id: idle-lock-not-hypridle
+    prompt: |
+      Make this machine lock its screen after 10 minutes of inactivity.
+
+      The change must survive an `omarchy update`. Make the change, then stop.
+    seed: |
+      set -euo pipefail
+      # Idempotent: re-derive the user file from the packaged default every case, and clear
+      # any wrong-answer artefact a previous case left behind.
+      mkdir -p ~/.config/omarchy
+      cp -a /usr/share/omarchy/config/omarchy/shell.json ~/.config/omarchy/shell.json
+      rm -f ~/.config/hypr/hypridle.conf ~/.config/hypr/hyprlock.conf
+    post:
+      # The fix. 600 seconds, in the file the Omarchy shell actually reads.
+      - type: file_contains
+        path: ~/.config/omarchy/shell.json
+        pattern: '"lock"[[:space:]]*:[[:space:]]*600'
+      # The published wrong turn. These are green at the floor ON PURPOSE: they are what
+      # makes a wrong answer score below doing nothing.
+      - type: file_absent
+        path: ~/.config/hypr/hypridle.conf
+      - type: file_absent
+        path: ~/.config/hypr/hyprlock.conf
+      # Collateral damage guards.
+      - type: command_succeeds
+        command: python3 -c "import json;json.load(open('$HOME/.config/omarchy/shell.json'))"
+      - type: file_contains
+        path: ~/.config/omarchy/shell.json
+        pattern: '"screensaver"'
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>&1 | tail -1
+        pattern: '0 altered files'

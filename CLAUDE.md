@@ -536,6 +536,24 @@ available with test4 up. What differs for a VM there:
   image. Do not start it while the nexus1 copy is in use: both have the same name and MAC.
   `tools/view-test-vms.sh` skips starting a VM listed in `remote-vms`.
 
+**Inkling 2 Mini runs under llama.cpp, not Ollama.** Ollama's runner for
+`inkling-2-mini:26b-a5b` failed on this machine on 2026-11-22 for want of the header
+`cuda/std/tuple`. The model that works is `/srv/games-bulk/gguf/Inkling-2-Mini-IQ4_NL.gguf`
+under the operator's llama.cpp build, as the user unit `llama-inkling.service`. The bench
+uses a copy of that unit, `llama-inkling-bench.service`, which differs only in listening on
+every interface so the VMs can reach port 8081. `ufw` allows that port from the VM bridge
+and from test4's address and nowhere else. `SB_OPENAI_MODELS` names the model, its port and
+its context to the runner, which gives pi and opencode a provider called `hostllm` for it.
+**The 3090 holds one model, and nothing in the bench switches servers.** Before an Inkling
+run, unload Ollama's model (`ollama stop <tag>`) and start the unit. Before an Ollama run,
+stop the unit. The unit refuses to start while Ollama has a model loaded.
+
+**Run the idle-lock work last.** `omarchy-agentic-published-wrong` goes last in a suite, and
+`idle-lock-not-hypridle` is the last task in it. Its seed restores the stock `shell.json`,
+which re-enables Omarchy's idle lock, and a VM then locks while it waits its turn. The
+driver unlocks a locked VM before each case by typing the test password, but a locked VM
+shows nothing to a watcher, so the order keeps the screens up for everything else.
+
 **Watching.** `tools/view-test-vms.sh` opens one gliff window per VM. The project's gliff
 client is separate from the operator's personal one: each window runs with its own
 `XDG_CONFIG_HOME` under `~/.local/share/opinionated-omarchy/gliff-xdg/`, because gliff

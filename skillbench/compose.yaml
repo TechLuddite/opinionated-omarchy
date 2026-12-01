@@ -74,6 +74,9 @@ services:
       # A VM that is not on this host's libvirt bridge reaches Ollama at the
       # workstation's LAN address. test4 runs on nexus1 since 2026-11-30.
       SB_VM_OLLAMA_HOSTS: "test4=172.20.20.131"
+      # Models served by an OpenAI-compatible server on the host other than Ollama, as
+      # name=port:context. Inkling 2 Mini runs under llama.cpp (llama-inkling-bench.service).
+      SB_OPENAI_MODELS: "inkling-2-mini-64k=8081:65536"
       SB_VM_USER: techluddite
       SB_SSH_KEY: /secrets/bench_ed25519
       SB_TMUX_SESSION: bench
