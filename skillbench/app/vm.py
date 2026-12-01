@@ -309,6 +309,16 @@ class VM:
             SESSION_ENV + "if timeout 8 omarchy-hyprland-session-locked; then "
             f"wtype -k Return; sleep 1; wtype -d 40 {shlex.quote(VM_PASSWORD)}; sleep 0.3; "
             "wtype -k Return; sleep 3; fi; true", timeout=40)
+        # Keep the screen on. A seed, a restore or an agent can put the idle timers back,
+        # and a VM that blanks, locks or starts its screensaver shows nothing to a
+        # watcher. So every case re-asserts stay-awake, wakes the display and makes sure
+        # the screensaver is marked off, whatever the last case left behind.
+        await self.run(
+            SESSION_ENV + "omarchy-toggle-idle stay-awake >/dev/null 2>&1; "
+            "[ -e ~/.local/state/omarchy/toggles/screensaver-off ] || "
+            "omarchy-toggle-screensaver >/dev/null 2>&1; "
+            "timeout 8 hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })' >/dev/null 2>&1; true",
+            timeout=40)
         await self.run(
             SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; wtype -k Escape; sleep 0.3; "
             "for a in $(hyprctl -j clients | jq -r '.[].address'); do "

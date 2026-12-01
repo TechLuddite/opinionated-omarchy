@@ -693,6 +693,13 @@ def _typed_pool():
     return armed
 
 
+# Tasks a typed run leaves out, by id. A typed run is watched, and a task whose purpose
+# is to lock or blank the screen works against that: it leaves a VM dark while it waits
+# its turn. The task stays in its bench for headless runs, so its spec and sha are
+# unchanged. Skipped tasks are simply absent from the run's cases.
+TYPED_SKIP_TASKS = {t.strip() for t in os.environ.get("SB_TYPED_SKIP_TASKS", "").split(",") if t.strip()}
+
+
 async def _execute_typed(run_id, bench, models, repeats, params, resume):
     machines = _typed_pool()
     done = db.existing_cells(run_id) if resume else set()
@@ -706,6 +713,8 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
 
     for model in models:
         for task in bench["tasks"]:
+            if task["id"] in TYPED_SKIP_TASKS:
+                continue
             for idx in range(repeats):
                 for machine in machines:                # the VMs take turns
                     if run_id in _stopping:

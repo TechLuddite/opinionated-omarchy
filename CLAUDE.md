@@ -559,6 +559,16 @@ top-k 50. The vendor's model card gives no lower temperature. It does warn that 
 can loop in its reasoning, recommends limits on output tokens and agent turns, and says the
 minimum effort does not fully disable reasoning.
 
+**Keep all four screens on, always.** The operator's rule since 2026-11-30: coming to the
+screen and finding a VM dark, locked or disconnected is a failure of the setup. Three things
+enforce it. Before every case the driver re-asserts `omarchy-toggle-idle stay-awake`, marks
+the screensaver off and wakes the display. `SB_TYPED_SKIP_TASKS` leaves
+`idle-lock-not-hypridle` out of typed runs, because its purpose is to lock the screen. And
+`tools/gliff-keepalive.sh`, run by the user unit
+`opinionated-omarchy-gliff-keepalive.service`, clicks the tab of any gliff window whose VM is
+up with no gliff session, which is the state every VM reboot leaves. A new test or seed that
+turns on the screensaver, the lock or display power-off does not belong in a typed run.
+
 **Run the idle-lock work last.** `omarchy-agentic-published-wrong` goes last in a suite, and
 `idle-lock-not-hypridle` is the last task in it. Its seed restores the stock `shell.json`,
 which re-enables Omarchy's idle lock, and a VM then locks while it waits its turn. The

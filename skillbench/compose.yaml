@@ -71,6 +71,9 @@ services:
       # A `:agent:variant` suffix pins an arm to a VM for typed runs (params.input:
       # "typed"). Headless agentic runs ignore the suffix and use every VM listed.
       SB_VMS: "test1=192.168.122.177:pi:none,test2=192.168.122.112:pi:skill:omarchy,test3=192.168.122.174:pi:none,test4=172.20.20.85:pi:skill:omarchy"
+      # Tasks a typed run leaves out because they lock or blank the screen. See
+      # TYPED_SKIP_TASKS in app/runner.py.
+      SB_TYPED_SKIP_TASKS: "idle-lock-not-hypridle"
       # Each model has its own pair of VMs, one without the skill and one with it.
       SB_VM_MODELS: "test1=inkling-2-mini-64k-low,test2=inkling-2-mini-64k-low,test3=qwen3-coder:30b-56k,test4=qwen3-coder:30b-56k"
       # A VM that is not on this host's libvirt bridge reaches Ollama at the
