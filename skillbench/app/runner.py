@@ -563,6 +563,11 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
                "prompt": task["prompt"], "vm": machine.name}
     t0 = time.monotonic()
     try:
+        if not await machine.compositor_ok():
+            # The previous case on this VM froze Hyprland. Recover it here, so one bad
+            # config costs one case and not the rest of the run.
+            await machine.recover(restore_paths)
+            request["recovered"] = True
         if restore_paths:
             await machine.restore(restore_paths)
         seed = task.get("seed")

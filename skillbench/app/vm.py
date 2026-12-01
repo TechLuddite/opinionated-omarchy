@@ -355,12 +355,18 @@ class VM:
 
         deadline = asyncio.get_event_loop().time() + timeout
         timed_out = True
+        polls = 0
         while asyncio.get_event_loop().time() < deadline:
             await asyncio.sleep(poll)
             code, _ = await self.run(done_probe, timeout=60)
             if code == 0:
                 timed_out = False
                 break
+            polls += 1
+            # About every half minute, make sure there is still a desktop. An agent that
+            # freezes Hyprland would otherwise hold its VM until the time limit.
+            if polls % 8 == 0 and not await self.compositor_ok():
+                raise VMError(f"{self.name}: Hyprland stopped answering during the case")
         await self.run(SESSION_ENV + f"timeout 15 grim {shlex.quote(posixpath.join(work, 'final.png'))}",
                        timeout=30)
         return timed_out
@@ -368,7 +374,33 @@ class VM:
     # ------------------------------------------------------------- isolation
 
     def _baseline_tar(self):
-        return posixpath.join(REMOTE_ROOT, "baseline.tar")
+        # Under the home directory, not REMOTE_ROOT: /tmp is tmpfs, and recover() has to
+        # restore from this file after it reboots the VM.
+        return f"/home/{self.user}/.cache/skillbench/baseline.tar"
+
+    async def compositor_ok(self):
+        """True when Hyprland answers. A frozen compositor still accepts ssh."""
+        rc, out = await self.run(SESSION_ENV + "timeout 8 hyprctl version >/dev/null 2>&1", timeout=25)
+        return rc == 0
+
+    async def recover(self, paths):
+        """Bring back a VM whose compositor has frozen: restore its files, reboot, wait.
+
+        An agent can write a config that freezes Hyprland on reload. In typed run 61 a
+        monitors.lua that called hl.get_monitors() while loading did it, and the VM then
+        failed every later case. File operations still work over ssh, so the restore
+        paths go back to the baseline FIRST. Rebooting into the agent's config would
+        freeze the next session at login.
+        """
+        await self.restore(paths)
+        await self.run("sudo systemctl reboot", timeout=20)
+        await asyncio.sleep(20)
+        for _ in range(40):
+            if await self.ready() and await self.compositor_ok():
+                await asyncio.sleep(8)          # the shell and bar come up after the compositor
+                return
+            await asyncio.sleep(4)
+        raise VMError(f"{self.name}: the compositor did not come back after a reboot")
 
     async def snapshot(self, paths):
         """Tar the declared paths once, as the state every case starts from."""
@@ -376,7 +408,8 @@ class VM:
             return
         listed = " ".join(shlex.quote(p) for p in paths)
         await self.check(
-            f"mkdir -p {shlex.quote(REMOTE_ROOT)} && cd $HOME && "
+            f"mkdir -p {shlex.quote(REMOTE_ROOT)} "
+            f"{shlex.quote(posixpath.dirname(self._baseline_tar()))} && cd $HOME && "
             # --ignore-failed-read: a bench may legitimately declare a path that does
             # not exist yet, and "the agent must create it" is a real assertion.
             f"tar --ignore-failed-read -cf {shlex.quote(self._baseline_tar())} {listed} 2>/dev/null || true",
@@ -394,14 +427,18 @@ class VM:
         tar = shlex.quote(self._baseline_tar())
         await self.check(
             f"test -s {tar} || {{ echo 'no baseline at {self._baseline_tar()}: was the VM rebooted?'; exit 3; }}; "
-            f"cd $HOME && rm -rf {removals} && tar -xf {tar} -C $HOME",
+            # rm can lose a race with the Omarchy shell, which writes its state directory
+            # while it runs: "rm: cannot remove '.local/state/omarchy': Directory not
+            # empty" failed a case in run 61. The old form hid that error.
+            f"cd $HOME && for i in 1 2 3; do rm -rf {removals} 2>/dev/null && break; sleep 1; done; "
+            f"rm -rf {removals} && tar -xf {tar} -C $HOME",
             timeout=180)
         # Removing ~/.config/hypr, even for the instant before tar puts it back, makes
         # Hyprland reload a config that is not there. It then sits in "emergency mode"
         # with no binds registered and a red banner across the screen until something
         # reloads it again. Nobody saw this while cases ran headless. The agent's
         # machine was in that state for every case that restored .config/hypr.
-        await self.run(SESSION_ENV + "hyprctl reload >/dev/null 2>&1; true", timeout=30)
+        await self.run(SESSION_ENV + "timeout 10 hyprctl reload >/dev/null 2>&1; true", timeout=30)
 
     # ------------------------------------------------------------- skills
 
