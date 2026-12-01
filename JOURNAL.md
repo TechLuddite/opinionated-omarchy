@@ -222,7 +222,37 @@ so no score from it is quoted here. Four things it showed:
 Also changed after run 60: a typed run restores every VM to its baseline when it ends, because
 the next run's baseline is taken from the machines as it finds them.
 
-**Open, in the order I would take them.**
+**Ideas the typed runs and Omarchy's own skills raised (2026-11-30). None is vetted.**
+
+Omarchy 4.5.0-3 ships three agent skills, `omarchy`, `diagnose-crash` and `omarchy-app`, and
+the `quattro` branch has seven, adding skills for making a plugin, a theme and a game and
+for contributing upstream. Each is a description of work a user asks an agent to do, so each
+is a source of bench tasks and of corpus records.
+
+Bench tasks to consider, one per skill the release ships or is about to:
+
+- Build a small desktop app the `omarchy-app` way and check that it compiles, installs as a
+  package and appears in the launcher.
+- Make a theme and switch to it, graded on the theme directory and on `hyprctl configerrors`.
+- Make a shell plugin and check that the shell loads it.
+- Diagnose a seeded crash from a core dump. `crash-forensics` covers this in the chat lane
+  only.
+
+Corpus candidates from what broke today. Each needs a second pass against the cited source
+before it is a record, and the upstream value bar before anything is posted:
+
+- A `monitors.lua` that calls `hl.get_monitors()` while the config loads froze Hyprland on
+  `hyprctl reload`. The file is in `research/raw/`. It is not reduced to a minimal case.
+- `position = "right of Virtual-1"` is not a position Hyprland accepts, and an agent wrote it
+  twice. What the accepted forms are belongs in a record.
+- Removing `~/.config/hypr` and putting it back leaves Hyprland in emergency mode with no
+  binds until the next reload.
+- Restoring the packaged `shell.json` over the user's copy re-enables the idle lock, and the
+  shell repaints with a different wallpaper while the theme state still names the old theme.
+- `wtype -` drops every character that first appears after its first chunk of stdin.
+- Changing the screen mode while `omarchy-theme-set` is still switching hung Hyprland once.
+- A frozen Hyprland still answers `hyprctl version` and hangs on `hyprctl monitors`.
+
 
 0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
    directory, before running more repeats.
