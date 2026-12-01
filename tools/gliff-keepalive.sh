@@ -8,7 +8,8 @@
 # A gliff window does not reconnect by itself. When its VM reboots, which the
 # bench does to recover a frozen compositor and which every update does, the
 # window shows "Disconnected: click the tab to reconnect" until someone does.
-# This does the click.
+# This does the click. It also keeps each VM awake: it switches the shell's idle
+# timer off and types the password into a VM that has locked.
 #
 # It acts only on a window whose VM answers ssh and has NO gliff-server
 # running, so a healthy session is never touched and a VM that is still
@@ -30,6 +31,16 @@ pass() {
   while read -r title _ _ x y ws; do
     ip=${title#"$SSH_USER@"}
     [[ $ip =~ ^[0-9.]+$ ]] || continue
+    # A VM that has locked, or whose shell has idle switched back on, is put right
+    # here. This needs no click, so it does not wait for the workspace to be showing.
+    # The password is the test VMs' published one. See "Credentials" in CLAUDE.md.
+    ssh -o BatchMode=yes -o ConnectTimeout=4 "$SSH_USER@$ip" 'bash -lc "
+      export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=wayland-1
+      export HYPRLAND_INSTANCE_SIGNATURE=\$(ls -t \$XDG_RUNTIME_DIR/hypr | head -1)
+      omarchy-shell -q idle disable >/dev/null 2>&1
+      if timeout 8 omarchy-hyprland-session-locked; then
+        wtype -k Return; sleep 1; wtype -d 40 omarchytest; sleep 0.3; wtype -k Return; echo unlocked
+      fi"' 2>/dev/null | grep -q unlocked && echo "$(date +%H:%M:%S) unlocked $ip"
     [[ " $active " == *" $ws "* ]] || continue
     n=$(ssh -o BatchMode=yes -o ConnectTimeout=4 "$SSH_USER@$ip" 'pgrep -c gliff-server' 2>/dev/null | tail -1)
     [[ $n == 0 ]] || continue                 # empty means ssh failed: the VM is not up yet
