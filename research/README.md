@@ -8,8 +8,10 @@ The goal is practical coverage, not a headcount. A record only earns its place i
 
 ## What's in here now
 
-**790 problems across 13 categories**, drawn from 2,388 distinct sources. Every record
+**790 problems across 13 categories**, drawn from 2,443 distinct sources. Every record
 carries at least one real, fetched source URL, and no two records share a slug.
+
+<!-- figure: corpus-at-a-glance -->
 
 | audit status | count | meaning |
 | --- | --- | --- |
@@ -36,6 +38,8 @@ A separate 36 records harvested from the upstream issue tracker were audited the
 needed correcting. See "Refreshing the corpus" for the re-audit path. The last
 `gapfill-unaudited` records were audited on 2026-09-01. That status is still a value the
 schema and `merge_gapfill.py` can produce, but no record currently carries it.
+
+<!-- figure: corpus-by-category -->
 
 This was built in three passes. The first harvested 314 records but hit the account spend
 limit, which killed the gap-fill stage and left `apps-services` unaudited. The second
@@ -83,6 +87,8 @@ SQLite fits, but only for one job, so it isn't the source of truth:
 
 So: JSONL for truth and diffs, SQLite for search, markdown for reading. Anything
 generated can be thrown away and rebuilt.
+
+<!-- figure: corpus-pipeline -->
 
 ## Layout
 
@@ -156,6 +162,8 @@ colour alone.
 }
 ```
 
+<!-- figure: corpus-severity-frequency -->
+
 ## Trust model: read this before running anything
 
 These fixes were gathered by agents from wikis, issue trackers, and forums, then put
@@ -172,6 +180,8 @@ up, and corrects ones that are salvageable. Every record carries what it survive
 
 `unaudited` and `gapfill-unaudited` records are flagged in both `ask.py` output and the
 generated markdown. Treat them as leads, not instructions.
+
+<!-- figure: corpus-trust-signals -->
 
 **One limitation of `corrected` records from the first pass.** Those audits rewrote only
 the `fix` field. Where the auditor's objection was really about the `cause` (a wrong
@@ -201,8 +211,8 @@ the 23 `apps-services` records **16** more and the 15 `network` records **12** m
 2026-09-12 re-audit of the 16 `power-suspend` records **11** more and the 2026-09-13 re-audits of
 the 15 `omarchy-theming` records **13** more and the 13 `hyprland-config` records **11** more and the 18
 `wayland-compat` and `audio-input` records **13** more and the final 13 `omarchy-core` and
-`display-monitors` records **10** more, so 177 records carry `cause_reconciled` across seven
-dates. From that pass onward the stamp is applied by `merge_gapfill.py` itself
+`display-monitors` records **10** more, which made 177 by this count when that pass ended. Later
+audits stamped more, and 308 records carry `cause_reconciled` across 12 dates as of 2026-12-01. From that pass onward the stamp is applied by `merge_gapfill.py` itself
 whenever an auditor supplies a `corrected_cause`. It previously rewrote the cause and
 left the field unset, which made the renderers below assert the opposite of what had
 happened. See

@@ -70,6 +70,9 @@ research/                the troubleshooting corpus + its tooling
     build_site.py        generates the public site into the repo-root docs/, INCLUDING
                          the project docs listed in its DOCS table, which are rendered
                          from markdown rather than linked out to GitHub
+    site_figures/        inline-SVG figures a doc requests with a line reading
+                         `<!-- figure: <name> -->`. One module per page, svg.py documents
+                         the primitives, and every number is computed at build time
   tests/                 stdlib-unittest tests for the writers; ./tests/run.sh
   bench/                 skill-efficacy measurements; NOT corpus, NOT generated
   validation/            induce a problem on a test VM, apply a fix, assert; runs.jsonl
@@ -804,8 +807,9 @@ the 15 `network` records, and 10 more on 2026-09-12 by the re-audit of the 16 `p
 records and 1 by the hand-written rewrite of the rejected record, and on 2026-09-13 13 more by
 the re-audit of the 15 `omarchy-theming` records 11 more by the re-audit of the 13
 `hyprland-config` records 13 more by the re-audit of the 18 `wayland-compat` and `audio-input`
-records and 10 more by the final 13 `omarchy-core` and `display-monitors` records, so **177 records
-carry the stamp across seven dates**. **The disclaimer printed under the audit
+records and 10 more by the final 13 `omarchy-core` and `display-monitors` records, which made 177 by
+this count when that pass ended. Later audits stamped more, and **308 records carry the stamp across
+12 dates as of 2026-12-01**. **The disclaimer printed under the audit
 note is conditional on this field** in both `ask.py` and the generated markdown. If you
 reconcile more causes, set the field rather than editing the cause silently, or you
 destroy the distinction between "checked and correct" and "never revisited".

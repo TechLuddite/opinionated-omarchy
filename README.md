@@ -35,7 +35,7 @@ The skill is vaporware. Everything around it is real, and honestly the surroundi
 have been doing all the work:
 
 - **A troubleshooting corpus.** 790 real Omarchy and Arch desktop problems with verified,
-  copy-pasteable fixes, drawn from 2,388 sources, searchable by symptom. Every record says how
+  copy-pasteable fixes, drawn from 2,443 sources, searchable by symptom. Every record says how
   much scrutiny it survived: 169 passed an adversarial audit clean and 621 had their fix,
   cause or danger rewritten by the auditor. Browse it at
   <https://techluddite.github.io/opinionated-omarchy/> or search it from a clone:
