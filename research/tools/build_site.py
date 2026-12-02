@@ -524,6 +524,48 @@ def record_page(r, cats, corpus):
                 subtitle=(r.get("symptom") or "")[:150])
 
 
+# The front page's upper cards, grouped into topics that collapse like the corpus
+# categories below them. A doc is named by its DOCS slug, and every DOCS slug must sit in
+# exactly one topic, which topic_groups() checks, so a page added to DOCS cannot go
+# missing from the front page. An ("href", title, label) entry is a link out of the site.
+GH_TYPE_MARK = ("https://github.com/markcuda/Omarchy-Font",
+                "The wordmark and headings are Omarchy Font, by Mark Cuda", "TYPE \u00b7 MIT")
+GH_TYPE_MONO = ("https://github.com/rektdeckard/departure-mono",
+                "The labels are Departure Mono, by Helena Zhang", "TYPE \u00b7 OFL 1.1")
+TOPICS = [
+    # (heading, accent, open on load, entries)
+    ("Test Data", "#2dd4bf", False, ["results", "models"]),
+    ("Opinionated Methods", "#7aa2ff", False, ["research-readme", "skillbench", "zen"]),
+    ("Field Notes", "#f0b429", False, ["journal", "writeups"]),
+    # Open on load. The type designers are credited where their work is visible, and a
+    # credit a visitor has to expand a section to find is not that.
+    ("Source and Credits", "#b08cff", True,
+     [(GH, "Source, licence and how to rebuild all of this", "GITHUB"),
+      GH_TYPE_MARK, GH_TYPE_MONO]),
+]
+
+
+def topic_groups():
+    docs = {slug: (title, label) for slug, _src, title, label in DOCS}
+    placed = [x for _h, _a, _o, entries in TOPICS for x in entries if isinstance(x, str)]
+    if sorted(placed) != sorted(docs):
+        raise SystemExit(f"TOPICS and DOCS disagree: {sorted(set(placed) ^ set(docs))}")
+    out = []
+    for head, acc, is_open, entries in TOPICS:
+        cards = []
+        for x in entries:
+            href, title, label = (f"{x}.html", *docs[x]) if isinstance(x, str) else x
+            cards.append(f'<a class="card" href="{e(href)}">'
+                         f'<div class="c-head"><span class="c-name">{e(title)}</span></div>'
+                         f'<div class="c-meta"><span class="c-lab">{e(label)}</span></div></a>')
+        out.append(
+            f'<details class="group"{" open" if is_open else ""} style="--gaccent:{acc}">'
+            f'<summary class="g-head"><span class="caret"></span><i></i>{e(head)}'
+            f'<span class="g-count">{len(cards)}</span></summary>'
+            f'<div class="grid links">{"".join(cards)}</div></details>')
+    return "".join(out)
+
+
 def index_page(recs, cats):
     by = defaultdict(list)
     for r in recs:
@@ -591,21 +633,7 @@ def index_page(recs, cats):
 
     <h2 class="g-head intro-head" style="--gaccent:#7aa2ff"><i></i>How this was built<span
       class="g-count">READ MORE</span></h2>
-    <div class="grid links">
-      {"".join(f'''<a class="card" href="{slug}.html">
-        <div class="c-head"><span class="c-name">{e(title)}</span></div>
-        <div class="c-meta"><span class="c-lab">{e(label)}</span></div></a>'''
-                for slug, _src, title, label in DOCS)}
-      <a class="card" href="{gh}">
-        <div class="c-head"><span class="c-name">Source, licence and how to rebuild all of this</span></div>
-        <div class="c-meta"><span class="c-lab">GITHUB</span></div></a>
-      <a class="card" href="https://github.com/markcuda/Omarchy-Font">
-        <div class="c-head"><span class="c-name">The wordmark and headings are Omarchy Font, by Mark Cuda</span></div>
-        <div class="c-meta"><span class="c-lab">TYPE &middot; MIT</span></div></a>
-      <a class="card" href="https://github.com/rektdeckard/departure-mono">
-        <div class="c-head"><span class="c-name">The labels are Departure Mono, by Helena Zhang</span></div>
-        <div class="c-meta"><span class="c-lab">TYPE &middot; OFL 1.1</span></div></a>
-    </div>
+    <div class="topics">{topic_groups()}</div>
   </section>
   <div class="searchbar">
     <input id="q" type="search" placeholder="SEARCH BY SYMPTOM, e.g. screen share is a black rectangle"
@@ -789,6 +817,8 @@ a{color:inherit;text-decoration:none}
    a .group the parent supplies it, and .intro is not a .group. */
 .intro .intro-head{margin-top:36px}
 .links{margin-bottom:6px}
+.topics{margin-bottom:10px}
+.topics .group{margin-top:14px}
 .links .card{min-height:0}
 .links .c-name{font-size:14px}
 .links .c-meta{margin-top:8px}
