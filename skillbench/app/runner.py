@@ -459,6 +459,22 @@ STOCK_FINGERPRINT = (
     "$(ls | tr '\\n' ',') $(find . -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)\"")
 
 
+# Delivered to the VM before each typed pi case and loaded with --extension.
+PI_STATS_NAME = "bench-stats.ts"
+PI_STATS_SOURCE = os.path.join(os.path.dirname(__file__), "pi_bench_stats.ts")
+
+
+# An arm that is not `stock` must not be able to read the skills the release installed.
+# `--no-skills` only stops the harness loading them: in run 105 the no-skills arm found
+# the app skill on disk with `cat` and followed it. An empty tmpfs over the directory
+# makes it read as a release that ships no skills. It is a mount, so a reboot clears it,
+# and the case removes it again when it ends. An agent with sudo can still unmount it,
+# and a case that does shows that in its transcript.
+HIDE_STOCK = (f"mountpoint -q {STOCK_SKILLS} || "
+              f"sudo mount -t tmpfs -o size=64k,mode=755 bench-hidden {STOCK_SKILLS}")
+SHOW_STOCK = f"if mountpoint -q {STOCK_SKILLS}; then sudo umount -l {STOCK_SKILLS}; fi"
+
+
 def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive pi."""
     tag = shlex.quote(model)
@@ -482,7 +498,10 @@ def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False):
     # --offline stops pi's startup network work, which includes updating itself. The
     # VMs' pi went from 1.5.1 to 1.7.0 during the first day of typed runs.
     argv = ["pi", "--offline", "--provider", prov, "--model", tag, "--thinking", "off",
-            "--session-dir", shlex.quote(f"{work}/session")]
+            "--session-dir", shlex.quote(f"{work}/session"),
+            # The footer extension: elapsed time, turns, tool calls and errors in pi's
+            # bottom row. It reads events and draws, and adds nothing to the context.
+            "--extension", shlex.quote(f"{work}/{PI_STATS_NAME}")]
     if stock:
         pass            # discovery on: pi loads what Omarchy linked into ~/.pi/agent/skills
     else:
@@ -597,6 +616,11 @@ def _parse_typed_transcript(agent, raw):
                     asked.extend([c] if isinstance(c, str) else _texts(c))
                 if msg.get("role") != "assistant":
                     continue
+                # Only the LAST assistant message decides. pi retries a failed request and
+                # records each failure as its own message, so an error it recovered from
+                # is followed by more turns. Runs 92 to 94 recorded three finished cases
+                # as errors because one request in the middle had failed.
+                failure = None
                 if msg.get("stopReason") == "error":
                     failure = str(msg.get("errorMessage") or msg.get("error") or "the harness reported an error")[:200]
                 for part in msg.get("content") or []:
@@ -639,9 +663,13 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
 
         skill_dir = await machine.deliver_skill(variant, skill_files)
         stock = variant == spec.STOCK
+        await machine.check(SHOW_STOCK, timeout=30)
         if stock:
             _, fp = await machine.run(STOCK_FINGERPRINT, timeout=60)
             request["stock_skills"] = fp.strip()[:200]
+        else:
+            await machine.check(HIDE_STOCK, timeout=30)
+            request["stock_skills_hidden"] = True
         await machine.run(f"mkdir -p {shlex.quote(work)}", timeout=30)
         if agent == "opencode":
             ctx = _endpoint(model, None)[2] or await _num_ctx(model)
@@ -650,6 +678,9 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         elif agent == "pi":
             prepare, launch, done, transcript = _typed_pi(model, skill_dir, work,
                                                           machine.ollama_host, stock)
+            with open(PI_STATS_SOURCE, encoding="utf-8") as fh:
+                await machine.put(f"{work}/{PI_STATS_NAME}", fh.read())
+            request["pi_extension"] = "bench-stats"
         else:
             raise vm.VMError(f"{machine.name}: no typed driver for agent {agent!r}")
         await machine.check(prepare, timeout=90)
@@ -691,6 +722,11 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         db.record_case(run_id, task["id"], label, variant, repeat_idx, "error", request,
                        error=f"{type(e).__name__}: {e}"[:500],
                        latency_s=round(time.monotonic() - t0, 3))
+    finally:
+        try:
+            await machine.run(SHOW_STOCK, timeout=30)
+        except Exception:
+            pass  # the next case's own SHOW_STOCK is checked and reports it
 
 
 def _typed_pool():

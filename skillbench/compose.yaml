@@ -75,7 +75,7 @@ services:
       # TYPED_SKIP_TASKS in app/runner.py.
       SB_TYPED_SKIP_TASKS: "idle-lock-not-hypridle"
       # Each model has its own pair of VMs, one without the skill and one with it.
-      SB_VM_MODELS: "test1=inkling-2-mini-56k-low,test2=inkling-2-mini-56k-low,test3=qwen3-coder:30b-56k,test4=qwen3-coder:30b-56k"
+      SB_VM_MODELS: "test1=inkling-2-mini-56k-low,test2=inkling-2-mini-56k-low,test3=qwen3-coder-30b-56k-llamacpp,test4=qwen3-coder-30b-56k-llamacpp"
       # A VM that is not on this host's libvirt bridge reaches Ollama at the
       # workstation's LAN address. test4 runs on nexus1 since 2026-11-30.
       SB_VM_OLLAMA_HOSTS: "test4=172.20.20.131"
@@ -83,7 +83,7 @@ services:
       # name=port:context. Inkling 2 Mini runs under llama.cpp (llama-inkling-bench.service).
       # The -low name is the llama-server alias with --reasoning-effort low. The plain
       # name was the first Inkling pass, at the template's default of 0.9 (high).
-      SB_OPENAI_MODELS: "inkling-2-mini-56k-low=8081:57344,inkling-2-mini-64k-low=8081:65536,inkling-2-mini-64k=8081:65536"
+      SB_OPENAI_MODELS: "qwen3-coder-30b-56k-llamacpp=8081:57344,inkling-2-mini-56k-low=8081:57344,inkling-2-mini-64k-low=8081:65536,inkling-2-mini-64k=8081:65536"
       SB_VM_USER: techluddite
       SB_SSH_KEY: /secrets/bench_ed25519
       SB_TMUX_SESSION: bench

@@ -80,7 +80,7 @@ research/                the troubleshooting corpus + its tooling
   *.md, *.html, hc.cpp   loose Hyprland wiki pages the user downloaded; NOT corpus
 skillbench/              the Skill Bench container — measures whether a skill helps
   app/                   FastAPI app: runner, graders, loader, themed UI
-  benches/               18 bench specs (10 Omarchy, 6 controls, gauntlet, crash)
+  benches/               19 bench specs (11 Omarchy, 6 controls, gauntlet, crash)
   benches/CLAUDE.md      the bench-spec schema — read before writing or editing a bench
   skills.yaml            skill bundle manifest, points at ../omarchy and ../diagnose-crash
   tools/                 probe_models.py (local feasibility), probe_zen.py (cloud
@@ -390,7 +390,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 75 unit tests, run in the container
+./tests/run.sh                                    # 77 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -454,10 +454,10 @@ variant to each machine with a `:agent:variant` suffix:
 
 | VM | Harness | Variant | Model | Theme |
 | --- | --- | --- | --- | --- |
-| test1 | pi | `none` | Inkling 2 Mini | Tokyo Night |
-| test2 | pi | `stock` | Inkling 2 Mini | Solitude |
-| test3 | pi | `none` | qwen3-coder:30b-56k | Gruvbox |
-| test4 | pi | `stock` | qwen3-coder:30b-56k | Nord |
+| test1 | pi | `none` | Inkling 2 Mini | Catppuccin |
+| test2 | pi | `stock` | Inkling 2 Mini | Rose Pine |
+| test3 | pi | `none` | qwen3-coder 30B, 56K, llama.cpp | Kanagawa |
+| test4 | pi | `stock` | qwen3-coder 30B, 56K, llama.cpp | Everforest |
 
 This is the layout since 2026-12-01: stock pi on every VM, two VMs per model, pinned with
 `SB_VM_MODELS`. The first layout, used for runs 57 to 64, was pi on test1 and test2 and opencode
@@ -493,7 +493,7 @@ would change the file the monitor tasks ask the agent to edit. A clone made with
 The prompt is typed with `wtype`, Return submits it, and the harness's session record says
 when the turn is over. A `grim` screenshot is kept per case under `skillbench/data/shots/`.
 Everything happens inside the guest over ssh, because the container has no libvirt access.
-Eight things here were each found by getting them wrong:
+Eleven things here were each found by getting them wrong:
 
 - **Never feed `wtype` from stdin.** `wtype -` on wtype 0.4 drops every character that first
   appears after the first chunk it reads, at any typing speed. A prompt arrived as "esole it.
@@ -512,6 +512,18 @@ Eight things here were each found by getting them wrong:
   links its own skills into `~/.pi/agent/skills`, and on 4.5 into `~/.claude/skills` as well
   as `~/.agents/skills`, so the typed opencode arm clears both of those directories.
 
+- **`--no-skills` does not hide the skills on disk.** In run 105 a no-skills session read
+  `/usr/share/omarchy/default/agents/skills/omarchy-make-app/SKILL.md` with `cat` and followed
+  it. Since 2026-12-02 the runner mounts an empty tmpfs over that directory for every typed case
+  on an arm that is not `stock` and removes it when the case ends. Typed runs before 114 did
+  not, and are a different series on any task a stock skill covers.
+- **Chromium has no WebGL on the VMs without three flags.** `tools/provision-bench-vm.sh`
+  writes `--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist` and `--use-angle=swiftshader`
+  to `~/.config/chromium-flags.conf`. Without them every three.js game shows a "no 3D" screen
+  and the game checks in `omarchy-agentic-stock-skills` fail on the shipped games too.
+- **One queue at a time.** Two scripts that each start runs put two runs on the same VMs, and
+  both type into the same windows. Runs 110 to 113 were lost that way. Check
+  `select id from bench_run where status='running'` before starting anything.
 - **Clear the desktop before every case** (`VM.clear_desktop`). Agents leave things on
   screen. In run 59 one tested its new keybinding by sending keys itself, which opened
   terminals and left Omarchy's System menu holding focus, and the next two cases on that VM
@@ -561,6 +573,13 @@ uses a copy of that unit, `llama-inkling-bench.service`, which differs only in l
 every interface so the VMs can reach port 8081. `ufw` allows that port from the VM bridge
 and from test4's address and nowhere else. `SB_OPENAI_MODELS` names the model, its port and
 its context to the runner, which gives pi and opencode a provider called `hostllm` for it.
+**qwen3-coder runs under llama.cpp too, since 2026-12-01.** Ollama 0.40.17's own qwen3-coder
+tool-call parser closes the stream on some `write` and `edit` calls (ollama/ollama #14834 and
+#18563, both open), and pi then loses the turn at the step the benches grade. The user unit
+`llama-qwen3coder-bench.service` serves the same GGUF, the blob behind Ollama's
+`qwen3-coder:30b-56k` tag, on port 8081 with that tag's context and sampling, under the alias
+`qwen3-coder-30b-56k-llamacpp`. It conflicts with the Inkling units, which use the same port.
+Runs of this model before run 98 used Ollama and are a different series.
 **The 3090 holds one model, and nothing in the bench switches servers.** Before an Inkling
 run, unload Ollama's model (`ollama stop <tag>`) and start the unit. Before an Ollama run,
 stop the unit. The unit refuses to start while Ollama has a model loaded.

@@ -46,7 +46,7 @@ have been doing all the work:
   ```
 
 - **A skill bench.** A container that measures whether a skill actually helps a model, with
-  18 bench specs, 6 of them general-Linux controls, and two lanes: one grades what a model
+  19 bench specs, 6 of them general-Linux controls, and two lanes: one grades what a model
   says, the other runs an agent on a real Omarchy VM and grades the machine afterwards.
   Every published figure recomputes from the tracked export in
   [skillbench/results/](skillbench/results/).

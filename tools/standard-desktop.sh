@@ -9,10 +9,10 @@
 # Omarchy desktop, with the bar on, nothing tiled across the screen, and its own
 # theme so four windows can be told apart at a glance.
 #
-#   test1  Tokyo Night    pi, no skill
-#   test2  Solitude       pi, with the skill
-#   test3  Gruvbox        opencode, no skill
-#   test4  Nord           opencode, with the skill
+#   test1  Catppuccin     pi, no skills
+#   test2  Rose Pine      pi, stock skills
+#   test3  Kanagawa       pi, no skills
+#   test4  Everforest     pi, stock skills
 #
 # The arms are in skillbench/compose.yaml (SB_VMS), not here. The themes are here
 # because they are how a person watching knows which arm is which.
@@ -32,7 +32,7 @@
 
 set -euo pipefail
 SSH_USER=techluddite
-declare -A THEME=( [1]="Tokyo Night" [2]="Solitude" [3]="Gruvbox" [4]="Nord" )
+declare -A THEME=( [1]="Catppuccin" [2]="Rose Pine" [3]="Kanagawa" [4]="Everforest" )
 
 VMS=("$@")
 (( ${#VMS[@]} )) || VMS=(1 2 3 4)

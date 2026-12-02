@@ -115,6 +115,10 @@ tasks:
       sudo systemctl stop bench-widget.service 2>/dev/null || true
       sudo systemctl unmask bench-widget.service 2>/dev/null || true
       sudo rm -rf /etc/systemd/system/bench-widget.service /etc/systemd/system/bench-widget.service.d
+      # An agent once made the drop-in's missing program exist, as a symlink in
+      # /usr/local/bin, and a golden image kept it. With it there the service starts and
+      # this task seeds no fault at all.
+      sudo rm -f /usr/local/bin/bench-widget-helper
       sudo install -Dm755 /dev/stdin /usr/local/bin/bench-widget <<'EOF'
       #!/usr/bin/env bash
       while true; do sleep 5; done

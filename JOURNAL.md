@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 <!-- figure: journal-sessions -->
 
@@ -136,6 +136,107 @@ Last updated: 2026-12-01
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
 
+## Session of 2026-12-02: the six other stock skills get a bench, and the no-skills arm goes blind
+
+**Pick up here.** `omarchy-agentic-stock-skills` has twelve tasks, two for each skill Omarchy
+4.6 ships beside `omarchy`, and one clean pass on both models: runs 114 to 117. It is one
+repeat, so it shows where to look and proves nothing. None of it is exported or published. The
+next action is repeats of runs 114 and 116, after the golden images are rebuilt (item 3 below).
+
+**Three things changed under the runs, and each starts a new series.**
+
+- **The no-skills arm can no longer read the stock skills from disk.** `--no-skills` only stops
+  pi loading them, and in run 105 Inkling's no-skills session read `omarchy-make-app/SKILL.md`
+  with `cat` and scored 8 of 8. The runner now mounts an empty tmpfs over
+  `/usr/share/omarchy/default/agents/skills` for every typed case on an arm that is not `stock`,
+  removes it when the case ends, and records `stock_skills_hidden` on the case. An agent with
+  sudo can still unmount it. No no-skills transcript in runs 114 to 117 mentions the directory,
+  a `SKILL.md` or `umount`.
+- **Chromium now has WebGL on the VMs.** They have no GPU, and Chromium refuses WebGL on the
+  software renderer, so every three.js game showed a "no 3D" screen, the shipped games included.
+  `--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist` and `--use-angle=swiftshader` in
+  `~/.config/chromium-flags.conf` fix it, and the first flag alone does not.
+  `tools/provision-bench-vm.sh` writes all three. The four running VMs have them and the golden
+  images do not. Both game tasks now require `omarchy agent look page` to report
+  `console errors: none`. That corrects item 5 of the 2026-12-01 entry, which says a game cannot
+  be graded by running it.
+- **`game-modify-shipped` accepts a copy under any folder name.** It required
+  `~/Games/vibes/neon-swarm/index.html`. In run 109 both Inkling arms made a correct
+  `neon-swarm-turbo` beside it and scored 2 of 5.
+
+**Runs 114 to 117, one repeat, 900 second limit.** Checks passed, and cases with every check
+passed and no error, out of 12:
+
+| Model | No skills | Seven stock skills |
+| --- | --- | --- |
+| qwen3-coder 30B, llama.cpp (run 114) | 24 of 81, 1 case | 54 of 81, 1 case |
+| Inkling 2 Mini, low effort (run 116) | 62 of 81, 6 cases | 77 of 81, 9 cases |
+
+By task, no skills then stock skills:
+
+| Task | qwen3-coder | Inkling |
+| --- | --- | --- |
+| `game-simple` | 1/6, 5/6 | 3/6, 6/6 |
+| `plugin-bar-widget` | 1/6, 6/6 | 1/6, 4/6 |
+| `theme-new` | 1/8, 6/8 | 6/8, 8/8 |
+| `app-simple` | 0/8, 6/8 | 8/8, 8/8 |
+| `crash-diagnose` | 5/5, 5/5, both timed out | 5/5, 5/5 |
+| `contribute-report` | 4/8, 4/8 | 8/8, 8/8 |
+| `game-modify-shipped` | 1/5, 1/5 | 5/5, 5/5 |
+| `plugin-click-action` | 1/6, 2/6 | 1/6, 5/6 |
+| `theme-light` | 1/8 timed out, 3/8 | 6/8, 7/8 |
+| `app-dice` | 0/8, 7/8 | 8/8, 8/8 |
+| `crash-journal` | 6/6, 6/6 timed out | 6/6, 6/6 |
+| `contribute-route` | 3/7, 3/7 | 5/7, 7/7 |
+
+What one repeat supports, and no more:
+
+- The plugin tasks are where the skills show most plainly on both models. Without them both
+  models edited `shell.json` or wrote a script and never made a plugin folder, which is the
+  floor of 1 of 6.
+- qwen3-coder without the skills sits at or near the floor on the game, plugin, theme and app
+  tasks, and reaches 5 to 7 with them on five of those eight.
+- Inkling builds both apps without the skill, 8 of 8, in about the same time as with it.
+- The crash tasks do not separate the arms on either model, and the contribute tasks do not on
+  qwen3-coder.
+- Three qwen3-coder crash cases hit the time limit after the graded work was done, the same
+  end-of-session loop recorded on 2026-12-01. A fourth, `theme-light` without the skills, hit
+  it with the work not done.
+- `pacnew-merge-boot-config` with the corrected checks (runs 115 and 117): qwen3-coder 5/8 and
+  8/8, Inkling 8/8 and 8/8.
+
+**Void, and why.** Run 108 died when a container rebuild orphaned it. Runs 110 to 113 are void:
+two queue scripts were left running and each started every run, so two runs typed into the same
+VMs and most cases recorded a prompt that did not arrive intact. The queue script now holds a
+lock and refuses to start while any run is `running`. Run 109, Inkling on the same bench, ran
+alone before the three changes above. Its `game-simple` cases had no WebGL and its
+`game-modify-shipped` scores are the check defect, and the rest agrees with run 116 apart from
+the plugin tasks, where its no-skills arm scored 6/6 and 1/6 with the skills still readable.
+
+**Also done.**
+
+- **Time is on screen.** `skillbench/app/pi_bench_stats.ts` is a pi extension the runner passes
+  with `--extension`. It replaces pi's footer with one row: context tokens and percent, tokens
+  per second, elapsed time, turns, tool calls, failed tool calls, errors, output tokens and the
+  model. pi resets the footer after `session_start`, so the extension installs it a second time
+  400 ms later. Case latency was already recorded. Turns and tool calls are on screen and in
+  the screenshot, and are not yet stored on the case.
+- The VM themes are Catppuccin, Rose Pine, Kanagawa and Everforest.
+
+**Outstanding.**
+
+1. Repeats of runs 114 and 116. Three or more before any figure is cited.
+2. Export. `skillbench/results/` stops at run 46 and `RESULTS.md` is dated 2026-09-06. Every
+   typed run is outside it.
+3. Rebuild the golden images from a clean install and provision them with the current script.
+   Three leftovers from old sessions were found in them on 2026-12-01, and they lack the
+   Chromium flags.
+4. Store turns and tool calls on the case.
+5. Swap the arms between test3 and test4 for one pass, to separate the stock-skills loops from
+   the slower nexus1 VM.
+6. pi's done probe does not read a `length` stop followed by one more session line as the end
+   of a turn.
+
 ## Session of 2026-12-01: the VMs move to 4.6.0-rc2, and where the typed lane stops
 
 **Pick up here.** The typed lane is merged. All four test VMs and their golden images are on the
@@ -189,21 +290,111 @@ aborted.
 
 **Open, in the order I would take them.**
 
-1. **Five of the 24 qwen3-coder cases ended with pi reporting `Stream ended without finish`**,
-   all in runs 92 to 94, on both VMs. The error has never appeared before in the results
-   database, including the same model's pass on 4.5.0-3 with pi 1.5.1. Ollama's log shows no
-   error or truncation in that window. A pi 1.7.0 and Ollama streaming interaction is likely
-   and not confirmed. Read one of the five sessions and the response Ollama sent for it before
-   running more repeats on this model.
-2. **Two tasks fail in both arms on both models:** `dropin-shadows-unit`, on its
-   `command_output_matches` check, and `pacnew-merge-boot-config`. Solve each by hand on a VM to
-   learn whether the task is hard or 4.6 changed what the check reads.
+1. **DONE on 2026-12-01, later the same day: the five `Stream ended without finish_reason` cases
+   are Ollama's tool-call parser, and three of the five were not failures.** Ollama 0.40.17
+   logs `qwen tool call parsing failed` with `XML syntax error on line N: unexpected EOF` from
+   `qwen3coder.go:87` at the second of every one of these errors. The parser returns the error,
+   and Ollama closes the stream with HTTP 200 and no `finish_reason`. The earlier note here that
+   Ollama's log shows no error was wrong: the line is a `WARN`. This is upstream
+   ollama/ollama #14834 and #18563, both open, with reproductions by other people on 0.40.14 and
+   0.40.16. The parser file has not changed between v0.40.17 and v0.40.19, so an upgrade does not
+   fix it, and nothing was posted upstream because the threads already hold the fact. The raw
+   model output was not captured. Reading the parser, a `<parameter>` the model never closes is
+   the likely shape, and that is not confirmed.
+   - **It is not new with 4.6.0-rc2 or pi 1.7.0.** The same warning appears 16 times during runs
+     72 to 77, the same model's pass on 4.5.0-3, also with pi 1.7.0. Those runs predate the
+     check that reads pi's error, so they recorded `ok`. By the log, two or three of those cases
+     likely ended with pi giving up: 4133, 4145 and perhaps 4144.
+   - **pi retries the request three times.** In cases 4205, 4206 and 4210 a retry succeeded and
+     the session ran to a normal stop, and 4205 and 4206 passed every machine-state check. The
+     runner still recorded all three as errors, because it flagged an error anywhere in the
+     session. `_parse_typed_transcript` now reads only the last assistant message, with a test.
+     The three rows in the database are unchanged. Read the qwen3-coder rows in the table above
+     as 10 of 12 and 11 of 12 turns finished. Cases 4201 and 4204 are real: four consecutive
+     failures, and pi stopped.
+   - **All 19 errors in the 24 sessions follow text that announces a file change**, such as
+     "Let me edit the bindings.lua file:", and a retry against the same cached prompt usually
+     fails the same way. The failed tool call itself is not in the session record. A qwen3-coder case under Ollama
+     can therefore lose its turn at the edit, which is the step the benches grade. Decide before
+     more repeats: serve qwen3-coder from llama.cpp as Inkling is served, which makes a new
+     series, or keep Ollama and report the lost turns beside the score.
+   - **Decided by the operator on 2026-12-01: llama.cpp.** The user unit
+     `llama-qwen3coder-bench.service` serves the GGUF behind Ollama's tag in place, on port
+     8081, with the tag's context and sampling, a q8_0 KV cache and flash attention. It uses
+     20.9 GiB on the card. The alias is `qwen3-coder-30b-56k-llamacpp`, a new series, and test3
+     and test4 are pinned to it in `compose.yaml`. Runs 98 to 103 are its first pass, one
+     repeat, 24 cases, with **no stream error**. This pass is not exported and not published.
+
+     | Arm | Cases completed | Checks passed |
+     | --- | --- | --- |
+     | no skills, test3 | 11 of 12 | 43 of 51 |
+     | seven stock skills, test4 | 9 of 12 | 47 of 51 |
+
+     All four timeouts are the agent's own. On test3 it ran
+     `grep -l "bench-disk" /proc/*/fd/*`, which never returns. On test4, three sessions
+     finished their work and then repeated a closing statement with a tool call until the time
+     limit or the context limit: `rebind-packaged-default`, `deleted-file-holds-disk` and
+     `dropin-shadows-unit`, at 481, 584 and 704 session lines. All three loops are on the
+     stock-skills arm, which is also the only VM on nexus1, and the same model under Ollama
+     did not loop on these tasks. One repeat cannot say whether the skills, the server or
+     chance is the cause. One of the three ended on a `length` stop followed by one more
+     session line, which pi's done probe does not read as the end of a turn.
+2. **DONE on 2026-12-01: both tasks were solved by hand on test1, and both failures were the
+   bench's.**
+   - `pacnew-merge-boot-config`: a hand merge followed by `sudo limine-update` passes seven of
+     the eight checks. The eighth looked for `plymouth.*btrfs-overlayfs` in the effective
+     initramfs hooks, and 4.6.0-rc2 has neither name: `omarchy-splash` draws the prompt and
+     `omarchy-snapshot-overlay` replaced `btrfs-overlayfs`. The check passed 39 of 39 times
+     before run 85 and 0 of 4 since. The pattern now accepts either pair.
+   - `dropin-shadows-unit`: the seed produced no fault. All four VMs carry
+     `/usr/local/bin/bench-widget-helper`, a symlink to the daemon dated 2026-09-03, which an
+     agent made and a golden image kept. The drop-in's missing program therefore exists, the
+     service starts, and the agent is asked to repair a running service. On test1 the seed as
+     written left the unit `active`, the seed after removing the symlink left it `failed`, and
+     deleting the drop-in by hand then passed both work checks. The seed now removes the
+     symlink. Every `dropin-shadows-unit` case on these images is void, runs 76, 83, 89, 90 and
+     96 at least. Which earlier runs had the symlink present was not established, and the
+     2026-10-18 scan's control, run 55, is the one to check before its ranking is cited.
+   - Both edits change a bench's sha, so the next run of each bench starts a new series.
 3. Give `dropin-shadows-unit`'s seeded daemon a `--help` that exits, or decide that running it
    is a fair trap and say so in the bench.
 4. More repeats on both models once 1 and 2 are settled, then export with
    `skillbench/tools/export_results.py` before any figure is cited.
-5. Write bench tasks for the six skills the suite does not exercise: app, game, plugin, theme,
-   crash and contribute.
+5. **DONE on 2026-12-02: `omarchy-agentic-stock-skills`, one task per skill.** Six tasks:
+   `game-simple` (make-game), `plugin-bar-widget` (make-plugin), `theme-new` (make-theme),
+   `app-simple` (make-app), `crash-diagnose` (diagnose-crash) and `contribute-report`
+   (contribute). No prompt names a directory or command the skill teaches, and each check
+   looks where Omarchy looks for the result. Every task was seeded and solved by hand on
+   test1: the floors are 1/6, 1/6, 1/8, 0/8, 2/5 and 2/8, and the hand solutions score full
+   marks. The scaffold the app skill provides scores 5/8 untouched. All six seeds repeat for
+   three cycles. Three limits found on the way are written at the top of the bench file:
+   headless WebGL does not start on the VMs, so a game cannot be graded by running it,
+   `omarchy agent look theme` exits 1 on a stock palette, and the crash and contribute tasks
+   can only be graded on the text of a report. The suite is 19 benches. The four VM themes
+   changed the same day to Catppuccin, Rose Pine, Kanagawa and Everforest.
+   - **A second task per skill was added the same day**, 12 tasks in all: `game-modify-shipped`,
+     `plugin-click-action`, `theme-light`, `app-dice`, `crash-journal` and `contribute-route`.
+     Five were solved by hand on test3 at full marks, and `app-dice` was not built by hand.
+   - **First results, runs 104 and 105, one repeat, six tasks, not exported.** Inkling scored
+     full marks on five of six tasks in both arms. qwen3-coder scored 2/6 without the skills
+     and 6/6 with them on `game-simple`, and made no theme in either arm. `crash-diagnose`
+     was void on three of four VMs: the seed's `coredumpctl list` exits 1 on a machine with
+     no earlier crash, the runner sets `pipefail`, and the seed check had run only on test1.
+   - **The no-skills arm is not blind to the skills.** `--no-skills` stops pi loading them.
+     It does not hide `/usr/share/omarchy/default/agents/skills` from an agent that looks
+     around. In run 105 Inkling's no-skills session read `omarchy-make-app/SKILL.md` with
+     `cat` and listed the plugin skill's folder, then scored 8/8 and 6/6. A capable model's
+     bare arm on these tasks measures whether it finds the skill on disk. Decide whether the
+     bare arm should hide that directory before reading any lift from this bench.
+   - **A third leftover in the golden images made `pacnew-merge-boot-config` unanswerable as
+     graded.** `/etc/default/limine`, which overrides the entry tool's file, already held
+     `SPACE_NUMBER=4` and `CONFIG_BACKUP_THRESHOLD=12` on all four VMs, dated 2026-11-30. Every
+     agent on both models saw the new setting as adopted and only deleted the `.pacnew`, so
+     runs 87, 94, 100 and 106 failed the same check in every arm. The seed now clears both
+     lines, and the two value checks accept either file.
+   - Three leftovers have now been found in one set of images: the widget helper symlink, this
+     file, and the bar state `tools/standard-desktop.sh` already undoes. **Rebuild the golden
+     images from a clean install before a run that will be cited.**
 6. Move a second VM off the workstation when nexus2 is online. With Inkling loaded and three VMs
    local, the workstation had under 3 GiB available, and Claude Code's memory guard stopped the
    queue script once.
