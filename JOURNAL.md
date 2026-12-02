@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 
 > ## START HERE: the next session is about getting back on track
 >
@@ -132,13 +132,105 @@ Last updated: 2026-11-30
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
 
+## Session of 2026-12-01: the VMs move to 4.6.0-rc2, and where the typed lane stops
+
+**Pick up here.** The typed lane is merged. All four test VMs and their golden images are on the
+`rc` channel at `4.6.0rc2-1`. Both models have run the six agentic benches there once, and the
+second model's pass is not clean. The next action is item 1 in the list at the end of this entry.
+`CLAUDE.md` "The typed lane" is the reference for how any of it works.
+
+**The layout now.** Stock pi on every VM, two VMs per model, one without skills and one with:
+test1 and test2 run Inkling 2 Mini under llama.cpp at low reasoning effort and 56K context, and
+test3 and test4 run `qwen3-coder:30b-56k` under Ollama. The with-skills arm is the new `stock`
+variant, which delivers nothing and lets pi find the skills the Omarchy release installed. On
+4.6.0-rc2 that is seven: omarchy, omarchy-contribute, omarchy-diagnose-crash, omarchy-make-app,
+omarchy-make-game, omarchy-make-plugin and omarchy-make-theme. Stable 4.5.0-3 has three. test4
+runs on nexus1, so its timings are not comparable with the others.
+
+**The suite on 4.6.0-rc2, one repeat per task.** `idle-lock-not-hypridle` is skipped in typed
+runs, which leaves 12 cases and 51 machine-state checks per arm. None of this is exported to
+`skillbench/results/`, and none of it is a published figure.
+
+| Model | Runs | Arm | Cases completed | Checks passed |
+| --- | --- | --- | --- | --- |
+| Inkling 2 Mini, 56K, low effort | 85 to 88, 90, 91 | no skills | 11 of 12 | 49 of 51 |
+| Inkling 2 Mini, 56K, low effort | 85 to 88, 90, 91 | seven stock skills | 12 of 12 | 45 of 51 |
+| qwen3-coder:30b-56k | 92 to 97 | no skills | 8 of 12 | 40 of 51 |
+| qwen3-coder:30b-56k | 92 to 97 | seven stock skills | 10 of 12 | 43 of 51 |
+
+One repeat cannot show a skill effect in either direction. Run 89 is void and recorded as
+aborted.
+
+**What went wrong, and what is fixed.**
+
+- **A timed-out harness kept working.** In run 89 a pi session on test2 was still calling tools
+  minutes after its case was recorded as a timeout, and it shared the model server's one slot
+  with the next case on test1. The driver now sends Escape and stops every process in the
+  harness terminal when a case times out. This was confirmed in run 90: after a 934 second
+  timeout on test1, the next case on test2 finished in 165 seconds. Earlier typed runs that
+  contain a timeout, runs 60 and 62 among them, may carry the same contention and have not been
+  rechecked.
+- **Agents execute the seeded daemon.** In run 90 Inkling ran `/usr/local/bin/bench-widget
+  --help` during `dropin-shadows-unit`. That file is the seed's daemon, a loop that never exits,
+  so pi waited on its own tool call until the time limit. qwen3-coder timed out on the same task
+  in the same arm, and that session was not read.
+- **A browser offer covered the harness.** 4.6 raises "Switch to Google Chrome?" at every login.
+  The driver now dismisses notifications when it clears the desktop.
+- **The clone script broke boot, and the release candidate did not.** A note made on 2026-11-30
+  blamed 4.6.0-rc2 for two VMs that hung at the firmware. The cause was
+  `tools/clone-test-vm.sh` changing the machine id, which left a stale default Limine entry
+  carrying the old kernel image's hash. The script no longer changes it. Nothing was posted
+  upstream about it.
+- **All 11 agentic seeds repeat cleanly on 4.6.0-rc2**, by `check_seeds.py --cycles 2` on test1.
+
+**Open, in the order I would take them.**
+
+1. **Five of the 24 qwen3-coder cases ended with pi reporting `Stream ended without finish`**,
+   all in runs 92 to 94, on both VMs. The error has never appeared before in the results
+   database, including the same model's pass on 4.5.0-3 with pi 1.5.1. Ollama's log shows no
+   error or truncation in that window. A pi 1.7.0 and Ollama streaming interaction is likely
+   and not confirmed. Read one of the five sessions and the response Ollama sent for it before
+   running more repeats on this model.
+2. **Two tasks fail in both arms on both models:** `dropin-shadows-unit`, on its
+   `command_output_matches` check, and `pacnew-merge-boot-config`. Solve each by hand on a VM to
+   learn whether the task is hard or 4.6 changed what the check reads.
+3. Give `dropin-shadows-unit`'s seeded daemon a `--help` that exits, or decide that running it
+   is a fair trap and say so in the bench.
+4. More repeats on both models once 1 and 2 are settled, then export with
+   `skillbench/tools/export_results.py` before any figure is cited.
+5. Write bench tasks for the six skills the suite does not exercise: app, game, plugin, theme,
+   crash and contribute.
+6. Move a second VM off the workstation when nexus2 is online. With Inkling loaded and three VMs
+   local, the workstation had under 3 GiB available, and Claude Code's memory guard stopped the
+   queue script once.
+7. Repeat everything on 4.6.0 when it ships. These are release-candidate results.
+8. The layout the operator named for later: stock pi, stock opencode, oh-my-pi and kilo, one per
+   VM. The 2026-11-30 list below still holds for pinning pi's version, swapping arms between
+   VMs, answering permission prompts, and describing the typed lane in `skillbench/README.md`.
+   Its items 0, 6, 7 and 8 are done.
+
+**How to start a pass.** Unload the other model server first, because the 3090 holds one model.
+For Inkling, `systemctl --user start llama-inkling-bench` with no Ollama model loaded. For an
+Ollama model, stop that unit. Then, per bench:
+
+```sh
+curl -s -X POST 127.0.0.1:8878/api/runs -H 'content-type: application/json' \
+  -d '{"bench":"<bench>","models":["<model>"],"variants":["none"],"repeats":1,
+       "params":{"input":"typed","agent_timeout":900}}'
+```
+
+The bench order is `omarchy-agentic-config`, `omarchy-agentic-stale-advice`,
+`omarchy-agentic-root-config`, `linux-agentic-triage`, `linux-agentic-deep-triage`, then
+`omarchy-agentic-published-wrong` last. A typed run takes its arms from `SB_VMS`, so the
+`variants` field is ignored.
+
 ## Session of 2026-11-30: the bench starts typing into real harnesses on four visible VMs
 
 Item 1g, the harness that plays the human, is now built as a first version. The operator widened
 it during the session: all local testing moves to real interactive harnesses on the VMs, with the
 prompt typed in as keystrokes and the VMs visible on the workstation. `CLAUDE.md` "The typed lane"
-is the reference. This entry records what was done and what is still open. The work is on branch
-`feat/h1-typed-harness`, and the operator is holding the pull request for more iterations.
+is the reference. This entry records what was done and what is still open. The work was done on branch
+`feat/h1-typed-harness`, which was merged on 2026-12-01.
 
 **What exists now.**
 

@@ -387,7 +387,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 72 unit tests, run in the container
+./tests/run.sh                                    # 75 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -449,12 +449,18 @@ paths above still exist and are what every run up to 56 used. Runs 57 and later 
 **One VM is one arm.** `SB_VMS` in `skillbench/compose.yaml` pins a harness and a skill
 variant to each machine with a `:agent:variant` suffix:
 
-| VM | Harness | Variant | Theme |
-| --- | --- | --- | --- |
-| test1 | pi | `none` | Tokyo Night |
-| test2 | pi | `skill:omarchy` | Solitude |
-| test3 | opencode | `none` | Gruvbox |
-| test4 | opencode | `skill:omarchy` | Nord |
+| VM | Harness | Variant | Model | Theme |
+| --- | --- | --- | --- | --- |
+| test1 | pi | `none` | Inkling 2 Mini | Tokyo Night |
+| test2 | pi | `stock` | Inkling 2 Mini | Solitude |
+| test3 | pi | `none` | qwen3-coder:30b-56k | Gruvbox |
+| test4 | pi | `stock` | qwen3-coder:30b-56k | Nord |
+
+This is the layout since 2026-12-01: stock pi on every VM, two VMs per model, pinned with
+`SB_VM_MODELS`. The first layout, used for runs 57 to 64, was pi on test1 and test2 and opencode
+on test3 and test4, with `none` and `skill:omarchy`. The `stock` variant delivers no bundle and
+leaves the harness's own skill discovery on, so the agent sees whatever skills the image's
+Omarchy release installed, seven on 4.6.0-rc2. A run records the release and the skill names.
 
 Harnesses must be MIT licensed and come from `omarchy-default-agent`'s list. The licence
 files read as MIT on 2026-11-30 were pi, oh-my-pi, opencode, openclaw, hermes-agent,
@@ -516,6 +522,14 @@ Eight things here were each found by getting them wrong:
   sequence hung Hyprland on test2 on 2026-11-30, likely the same hang that took test2 and
   test4 out during run 59. `hyprctl` stops answering and only a reboot recovers the VM.
   Every `hyprctl eval` that sets a mode runs under `timeout`.
+
+**A harness that runs out of time is halted, not left running.** The window stays open between
+turns, and a harness that hit the time limit has not finished its turn. In run 89 a pi session on
+test2 kept calling tools for minutes after its case was recorded as a timeout, and it shared the
+model server's one slot with the next case on test1, so both were void. `VM.halt_harness` sends
+Escape, which aborts the turn in pi and in opencode, and then stops every process in the
+terminal's session. Any earlier typed run that contains a timeout may carry the same contention
+in the cases after it.
 
 **test4 runs on nexus1 since 2026-11-30.** The workstation has 31 GiB of RAM, and four 4 GiB
 VMs beside a loaded 27B model left 1 GiB available with 8 GiB in swap. nexus1 has room for
