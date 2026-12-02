@@ -16,6 +16,11 @@ on:
       - 'research/data/problems.jsonl'
       - 'research/data/categories.json'
       - 'research/tools/build_site.py'
+      # Generated figures. results.html charts the bench export at build time and takes its
+      # case scores from lift_test.py, so a new export or a change to either must republish.
+      - 'research/tools/site_figures/**'
+      - 'skillbench/results/*.jsonl'
+      - 'skillbench/tools/lift_test.py'
       # The generator COPIES these into the site, so a font or licence change must
       # republish -- otherwise the live site keeps serving the old pair and, worse, could
       # serve a font whose licence file no longer matches it.

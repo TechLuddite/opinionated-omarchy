@@ -24,23 +24,28 @@ balance rather than the Go subscription.
 listed 66 | probed 59 | reachable 18 | HTTP 500 on 38
 ```
 
+<!-- figure: zen-reachability -->
+
 ## Reachable, and the ladders they form
 
 | family | rungs |
 | --- | --- |
 | GLM | `glm-5` → `glm-5.1` → `glm-5.2` |
 | MiniMax | `minimax-m2.5` → `m2.7` → `m3` |
-| Kimi | `kimi-k2.5` → `k2.6` → `k3` |
+| Kimi | `kimi-k2.5` → `k2.6` (listed, returns 401 `Model is disabled`) → `k3` |
 | Qwen | `qwen3.5-plus` → `qwen3.6-plus` |
 | DeepSeek | `deepseek-v4-flash` → `v4-pro` |
 | free | `ling-3.0-flash-fin-free`, `nemotron-3-ultra-free`, `nemotron-3.5-lightning-free`, `laguna-s-2.1-free`, `big-pickle`, `mimo-v2.5-free` |
 
-Five within-family ladders under one key. That is the instrument the open question needs,
+Five within-family ladders under one key. The table names 19 models and 18 are reachable,
+because `kimi-k2.6` is the disabled one. That is the instrument the open question needs,
 which is not "does the skill help" but **over what capability band does it help**: the
 local work established that nothing helps a model which cannot emit a tool call, and run
 28 established that nothing helps a model already capable enough to finish the task.
 
 ## Six things that will corrupt a run if you do not know them
+
+<!-- figure: zen-request-path -->
 
 ### 1. Half the reachable models return no `content` at all
 
@@ -65,6 +70,8 @@ OpenAI-compatible `/v1` endpoint ignores it. Measured both ways with
 | --- | ---: |
 | Ollama `/v1` | 80 |
 | Zen `/v1` | 172 |
+
+<!-- figure: zen-options-ignored -->
 
 So **no chat-lane run has ever applied the temperature its spec asked for**, including the
 +29.3 pt baseline; every one used the server default. Both arms of a paired run were
@@ -150,6 +157,8 @@ and those means are pinned in the tool rather than recomputed from the export:
 | `none` | 127 | 654 |
 | `skill:omarchy` | 3,286 | 320 |
 
+<!-- figure: zen-case-tokens -->
+
 One 2-task bench at 31 repeats and two variants is 124 cases. With output tripled to allow
 for reasoning traces:
 
@@ -160,6 +169,8 @@ for reasoning traces:
 | eight cheapest paid models | $3.60 |
 | all eleven paid models | $9.13 |
 | `kimi-k3` alone | $3.35 |
+
+<!-- figure: zen-run-cost -->
 
 So a full ladder on one bench at full statistical power is affordable, and the whole suite
 across many models is not: all 12 chat benches at 31 repeats, output tripled the same way,

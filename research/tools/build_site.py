@@ -40,6 +40,8 @@ import urllib.parse
 from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 
+import site_figures
+
 # `checked_against` stores data, "<pacman version> <YYYY-MM-DD>". Readers want a
 # sentence, so the display inserts the preposition rather than the field carrying
 # it. A value that does not split that way is printed as it stands, because a
@@ -303,6 +305,13 @@ def md_doc(text, source):
             continue
         if in_fence:
             out.append(line)
+            i += 1
+            continue
+        # `<!-- figure: name -->` on its own line becomes a generated figure. GitHub hides
+        # the comment, so the markdown still reads there. Unknown or malformed raises.
+        if site_figures.is_marker(raw):
+            flush()
+            out.append(site_figures.render_marker(raw, source, REPO))
             i += 1
             continue
         if not raw.strip():
@@ -904,6 +913,42 @@ a{color:inherit;text-decoration:none}
   vertical-align:top}
 .doc th{background:var(--panel-2);color:var(--dim);font-weight:600;white-space:nowrap}
 .doc .slug a{color:var(--signal)}
+/* Generated figures (research/tools/site_figures). Inline SVG drawn in a narrow
+   coordinate space and scaled to the column, capped by an inline max-width so text stays
+   near body size. Theme colours reach the SVG through these classes. Series colours are
+   attributes set by svg.py and validated against --panel-2, the figure surface. */
+.fig{margin:20px 0;padding:14px 16px 12px;border:1px solid var(--line);border-radius:8px;
+  background:var(--panel-2)}
+.fig-title{font:600 15px/1.4 var(--mono);color:var(--ink);margin:0 0 12px}
+/* Panels of one figure sit side by side where the column has room for two at full size,
+   and stack on a phone. */
+.fig-bodies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));
+  gap:18px 28px;align-items:start}
+.fig-svg{display:block;width:100%;height:auto;overflow:visible}
+.fig-svg text{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+.fig-svg .fig-lab,.fig-svg .fig-val,.fig-svg .fig-head{fill:var(--ink)}
+.fig-svg .fig-val{font-weight:600}
+.fig-svg .fig-head{font-weight:600}
+.fig-svg .fig-note,.fig-svg .fig-gut,.fig-svg .fig-leg{fill:var(--dim)}
+.fig-svg .fig-tick{fill:var(--muted)}
+.fig-svg .fig-grid,.fig-svg .fig-axis{stroke:var(--line);stroke-width:1}
+.fig-svg .fig-zero{stroke:var(--line-2);stroke-width:1.5}
+.fig-svg .fig-ring{stroke:var(--panel-2);stroke-width:2}
+.fig-svg .fig-box{fill:var(--panel);stroke:var(--line-2);stroke-width:1}
+.fig-svg .fig-arrow{stroke:var(--dim);stroke-width:1.5;fill:none}
+.fig-svg .fig-arrowhead{fill:var(--dim)}
+.fig figcaption{font:13.5px/1.6 var(--mono);color:var(--dim);margin-top:12px;max-width:78ch}
+.fig figcaption code{font-size:12.5px}
+.fig-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.fig-tile{border:1px solid var(--line);border-radius:6px;padding:10px 12px;
+  background:var(--panel)}
+.ft-val{font:600 26px/1.1 var(--mono);color:var(--ink)}
+.ft-lab{font:11px var(--crt);letter-spacing:.18em;color:var(--muted);margin-top:6px;
+  -webkit-font-smoothing:none;font-smooth:never}
+.ft-note{font:12.5px/1.45 var(--mono);color:var(--dim);margin-top:4px}
+/* On a phone the figure takes back the article's side padding, so a chart scales down by
+   about 5% instead of about 20% and its 12-unit text stays near 11 px. */
+@media(max-width:520px){.fig{margin:18px -16px;padding:12px 8px 10px}}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .tag{font:11px var(--crt);letter-spacing:.1em;color:var(--muted);border:1px solid var(--line);
   border-radius:3px;padding:2px 6px}

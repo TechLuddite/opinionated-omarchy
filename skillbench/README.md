@@ -35,6 +35,8 @@ You pick a bench, some local models, and two variants (typically `none` versus
 `skill:omarchy`) and get back a pass rate for each side, per model and per task, with the
 context cost attached.
 
+<!-- figure: skillbench-paired-run -->
+
 ## The methodology, and its limits
 
 There are **two lanes**, and a bench declares which one it is in with `lane:`.
@@ -47,6 +49,8 @@ inherent to prompting a model and reading its reply.
 **The agentic lane grades what an agent does.** It runs `pi` or `opencode` on a real
 Omarchy VM, lets it act on the machine, and then asserts on the machine. See "The agentic
 lane" below.
+
+<!-- figure: skillbench-lanes -->
 
 It has a control of its own (`linux-agentic-triage`), and the first paired run at 3 repeats
 says plainly that **`omarchy-agentic-config` is saturated**: `devstral-small-2:24b` scores
@@ -84,6 +88,8 @@ Three things keep the numbers honest:
 - **Content pinning.** Every run records the bench's `spec_sha` and each skill's sha. Edit
   a bench and the next run is a new series rather than a quiet extension of the old one.
   Edit a skill and resume refuses; start a fresh run instead.
+
+<!-- figure: skillbench-suite -->
 
 ### The one input that cannot be pinned
 
@@ -132,6 +138,8 @@ the real skills rather than copies. Editing them changes the next run.
 A broken output is a failed check, never a crashed run. A broken *check spec* is also a
 failed check with the config error in the note, so a typo in a bench is visible in the UI
 instead of silently passing everything.
+
+<!-- figure: skillbench-chat-checks -->
 
 **Regrade re-runs every check from stored output with zero model calls**, which is what
 makes check authoring cheap: fix a pattern, hit Regrade, see the corrected numbers in a
@@ -276,6 +284,8 @@ acquire a VM  ->  restore declared paths  ->  run seed:  ->  pi --print --skill 
               ->  evaluate post: over ssh  ->  release the VM
 ```
 
+<!-- figure: skillbench-case-flow -->
+
 **The agent runs as root, and that is recent.** Seeds, the agent, and `post:` assertions
 all reach the VM through `bash -lc` over ssh with nothing on stdin, so a sudo password
 prompt can never be answered. A bench that needs root needs
@@ -290,6 +300,8 @@ add a keybinding, switch a theme, and configure a monitor. Every task also asser
 out of `/usr/share/omarchy`, which is where Omarchy-3-era advice sends it. A chat bench can
 only ask whether a model *mentions* the right directory; this asks whether it stayed out of
 the wrong one while actually doing the work.
+
+<!-- figure: skillbench-agentic-post -->
 
 Grades come from two graders and the UI keeps them apart:
 

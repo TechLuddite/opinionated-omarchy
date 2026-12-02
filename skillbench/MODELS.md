@@ -36,6 +36,8 @@ between, which is itself the finding.
    pass gate 1 still fail here, and a skill cannot fix any of them: they do not lose on
    Omarchy knowledge, they lose before knowledge is reachable.
 
+<!-- figure: models-gate-funnel -->
+
 ## Results
 
 > **The "what happened" column is not re-derivable, and that is a defect in how this was
@@ -47,7 +49,8 @@ between, which is itself the finding.
 > check.
 >
 > Treat the score and timing columns as evidence: all 14 cases of run 21 are banked in
-> [results/](results/) and reproduce this table exactly. The params, disk and on-GPU
+> [results/](results/) and reproduce this table, with one exception. The `qwen3.8:27b` row
+> is a run 22 case. In run 21 that model scored 5/8 in 220 s and ended on an error. The params, disk and on-GPU
 > columns came from `probe_models.py` and `ollama` rather than the run, so they are
 > reproducible only while those models are still pulled. Treat the failure attributions as
 > a contemporaneous note. If this table is ever re-measured, pass `--mode json` first and
@@ -70,6 +73,8 @@ between, which is itself the finding.
 | `granite3.3:8b` | 8.2B | 4.9 GB | 100% | 5/8 | 15 s | ✗ floor | Emits pseudo-XML `<file name=…>` instead of a tool call. |
 | `llama3.1:8b` | 8.0B | 4.9 GB | 100% | 5/8 | 10 s | ✗ floor | Emits the tool call as JSON text. |
 | `qwen2.5` | 7.6B | 4.7 GB | 100% | 5/8 | 81 s | ✗ floor | Narrates shell in markdown; never executes. |
+
+<!-- figure: models-gate-matrix -->
 
 ## What this means for measuring skills
 

@@ -11,6 +11,8 @@ python3 skillbench/tools/lift_test.py 34 --export        # a chat-lane result, s
 
 **46 runs, 3,746 cases, 12,946 graded assertions** as of 2026-09-06.
 
+<!-- figure: results-totals -->
+
 ## The short answer
 
 The Omarchy skill produces a large, replicated, Omarchy-specific improvement when a model is
@@ -19,7 +21,9 @@ two different questions and the bench keeps them apart on purpose.
 
 ## Chat lane: a real effect, replicated on four models
 
-`linux-desktop-gauntlet`, 10 repeats, 200 cases per model. This bench is **mixed**, six
+`linux-desktop-gauntlet`, 10 repeats, 200 cases per model. The lifts leave out cases with no
+gradable answer: 14 for `deepseek-v4-flash`, 11 for `qwen3.5-plus` and 1 for `qwen3.6-plus`.
+This bench is **mixed**, six
 Omarchy tasks and four general-Linux ones, so it carries its own control and the
 difference-in-differences comes out of a single run.
 
@@ -30,15 +34,23 @@ difference-in-differences comes out of a single run.
 | `qwen3.5-plus` | **+27.3 pt** | -5.3 pt | **+32.6** |
 | `qwen3.6-plus` | **+22.6 pt** | -1.8 pt | **+24.3** |
 
-Every Omarchy lift is significant at p < 0.0001. **No control is significant**, and three of
-the four are slightly negative.
+Every Omarchy lift is significant at p < 0.0001. **No control is significant** by the
+permutation test, and two of the four are negative. The closest is `qwen3.5-plus` at
+p = 0.059, and its bootstrap interval, -10.1 to -0.5, does exclude zero.
+
+<!-- figure: results-chat-lift -->
 
 Two things make this more than a big number. The effect **survives normalising for
-headroom**: the skill uses 42% of the room available on Omarchy tasks against 10% on
-controls, so it is not an artefact of the controls being easier. And the skill makes answers
+headroom**: the skill closes 42% to 82% of the room left on Omarchy tasks, against 10% and
+19% on the two controls that rose at all, so it is not an artefact of the controls being
+easier. And the skill makes answers
 **shorter**, 3,257 output tokens bare against 1,000 with it on `deepseek-v4-flash`, which
 cuts against the obvious alternative explanation that more context simply produces more
 words.
+
+<!-- figure: results-chat-scores -->
+
+<!-- figure: results-tokens -->
 
 Three further models were run and are **excluded**, not hidden: a `max_tokens: 350` cap in
 the bench spec truncated reasoning models before they emitted any answer, and the truncation
@@ -56,6 +68,8 @@ calculation asked for.
 | `linux-agentic-deep-triage` (control) | +1.7 pt | 0.47 |
 | **difference in differences** | **+0.2 pt** | **0.98** |
 
+<!-- figure: results-agentic-null -->
+
 The skill moves general-Linux triage as much as it moves Omarchy tasks, which is the exact
 condition the controls exist to detect.
 
@@ -66,6 +80,8 @@ condition the controls exist to detect.
 | 3 | +11.1 pt | 0.55 |
 | 10 | +8.3 pt | 0.21 |
 | 31 | **+1.9 pt** | 0.59 |
+
+<!-- figure: results-agentic-decay -->
 
 Publishing the n=3 figure would have claimed an eleven point improvement that does not exist.
 
@@ -90,11 +106,15 @@ It was hitting every one of those runs, the control included:
 | 44 (control) | `deleted-file-holds-disk` | 21/40 |
 | 45 | `theme-overlay-not-packaged` | 20/20 |
 | 46 | `theme-overlay-not-packaged` | 10/10 |
+| 45 | `idle-lock-not-hypridle` | 3/20 |
+| 46 | `idle-lock-not-hypridle` | 0/10 |
+
+<!-- figure: results-withdrawn -->
 
 The tasks that failed are exactly the ones reaching outside `$HOME`: the Omarchy tasks
 that go near `/usr/share/omarchy`, and both control tasks, which live in `/etc` and
-`/var/tmp`. The one task that worked, `idle-lock-not-hypridle`, is the one living entirely
-inside it. The counts are the `rejections` column of `results/cases.jsonl`, added on
+`/var/tmp`. The one task that mostly worked, `idle-lock-not-hypridle`, is the one living
+entirely inside it, and its three rejections all fell on one model's skill arm in run 45. The counts are the `rejections` column of `results/cases.jsonl`, added on
 2026-09-06 because the truncated transcript the export keeps did not carry them.
 
 So the "zero edits" was the harness refusing the edit, not the skill diverting the model.

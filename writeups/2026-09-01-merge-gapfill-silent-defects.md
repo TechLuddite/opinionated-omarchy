@@ -96,6 +96,8 @@ defect 1 guarantees the stamp cannot persist. A reader would have seen a corpus 
 that **no** cause had ever been reconciled, quietly erasing the distinction the field was
 added to protect, while looking completely healthy.
 
+<!-- figure: writeups-defect-path -->
+
 ## What was changed
 
 All in [`research/tools/merge_gapfill.py`](../research/tools/merge_gapfill.py):

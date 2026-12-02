@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-01
 
+<!-- figure: journal-sessions -->
+
+<!-- figure: journal-o3 -->
+
 > ## START HERE: the next session is about getting back on track
 >
 > The operator's reading on 2026-09-06, after this repo's published pages were audited and
