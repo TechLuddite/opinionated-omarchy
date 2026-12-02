@@ -228,9 +228,23 @@ the plugin tasks, where its no-skills arm scored 6/6 and 1/6 with the skills sti
 1. Repeats of runs 114 and 116. Three or more before any figure is cited.
 2. Export. `skillbench/results/` stops at run 46 and `RESULTS.md` is dated 2026-09-06. Every
    typed run is outside it.
-3. Rebuild the golden images from a clean install and provision them with the current script.
-   Three leftovers from old sessions were found in them on 2026-12-01, and they lack the
-   Chromium flags.
+3. **DONE the same day: the golden images are rebuilt from a clean install.** test1 was
+   reinstalled from the 4.0.1 ISO in under three minutes, provisioned, moved to the `rc`
+   channel with `omarchy-channel-set rc`, provisioned again and saved. The whole of that took
+   about 20 minutes, and an earlier note of mine that it would take hours was wrong. test2,
+   test3 and test4 are copies of the new image on their existing domains, so no address
+   changed. Three things to know:
+   - **The `rc` channel had moved to `4.6.0rc3-1`**, kernel `7.3.6-10-omarchy`. Runs 85 to 117
+     ran on rc2. Runs from 119 on are rc3 on clean images, a new series. The jump straight
+     from 4.0.1 worked, with no stop at 4.0.5 or 4.5.0.
+   - **A machine upgraded to rc3 reports 83 altered files in `pacman -Qkk omarchy`** before
+     anything has touched it. The package records mode 775 on 83 of its directories, and
+     pacman does not change the mode of a directory that exists. Several benches assert
+     `0 altered files`, so every such check would have failed. `tools/provision-bench-vm.sh`
+     now sets each flagged directory to the packaged mode. Whether a fresh rc3 install has
+     the same count was not tested, and nothing was posted upstream.
+   - opencode is not on the new images. No arm uses it in the current layout.
+   The old images are kept as `golden-testN-4.6.0rc2-1-used.qcow2`.
 4. Store turns and tool calls on the case.
 5. Swap the arms between test3 and test4 for one pass, to separate the stock-skills loops from
    the slower nexus1 VM.
