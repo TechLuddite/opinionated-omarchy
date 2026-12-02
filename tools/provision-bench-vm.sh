@@ -123,6 +123,24 @@ sudo tee /etc/sudoers.d/99-bench-nopasswd >/dev/null <<EOF
 Defaults:$(id -un) !authenticate
 $(id -un) ALL=(ALL) NOPASSWD: ALL
 EOF
+
+# ---- 1b. the packaged tree reads as unaltered ---------------------------------
+# Several benches assert `pacman -Qkk omarchy` reports "0 altered files", to catch an
+# agent that edits the package's own files. Omarchy 4.6.0-rc3 packages some of its
+# directories with mode 775, and pacman never changes the mode of a directory that
+# already exists, so a machine upgraded to it from the 4.0.1 ISO reports 83 altered
+# files before any agent has run. Setting each flagged directory to the mode the
+# package records makes the count start at zero. Files are left alone on purpose: an
+# altered file is the thing the check is for. Found on 2026-12-02.
+sudo pacman -Qkk omarchy 2>&1 </dev/null \
+  | sed -n 's/^warning: omarchy: \(.*\) (Permissions mismatch)$/\1/p' \
+  | while read -r path; do
+      [ -d "$path" ] || continue
+      mode=$(sudo zcat /var/lib/pacman/local/omarchy-[0-9]*/mtree 2>/dev/null </dev/null \
+             | awk -v p="./${path#/}" '$1 == "/set" { for (i = 2; i <= NF; i++) if ($i ~ /^mode=/) m = substr($i, 6) }
+                 $1 == p { for (i = 2; i <= NF; i++) if ($i ~ /^mode=/) m = substr($i, 6); print m; exit }')
+      [ -n "$mode" ] && sudo chmod "$mode" "$path" </dev/null
+    done || true      # pacman exits 1 when anything differs, and the script runs with pipefail
 sudo chmod 0440 /etc/sudoers.d/99-bench-nopasswd
 sudo visudo -c -f /etc/sudoers.d/99-bench-nopasswd >/dev/null   # refuse to ship a broken sudoers
 
