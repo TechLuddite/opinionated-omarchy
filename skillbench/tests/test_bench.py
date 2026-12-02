@@ -720,6 +720,10 @@ def test_typed_transcript_from_pi_gives_what_was_said_typed_and_spent():
     assert runner._parse_typed_transcript("pi", "\n".join(json.dumps(x) for x in lines))[4] == "ECONNREFUSED"
     assert said == "Done."                  # tool output is not what the agent said
     assert (tin, tout) == (35, 7)
+    # pi retries a failed request, so an error followed by a finished turn is not a failure.
+    lines.append({"type": "message", "message": {"role": "assistant", "stopReason": "stop",
+                                                  "content": [{"type": "text", "text": "Recovered."}]}})
+    assert runner._parse_typed_transcript("pi", "\n".join(json.dumps(x) for x in lines))[4] is None
     assert asked == "do  the thing"
 
 
@@ -783,3 +787,57 @@ def test_the_stock_variant_delivers_no_bundle_and_leaves_discovery_on():
     assert "--no-skills" in bare            # 'none' still switches discovery off
     prepare, _, _, _ = runner._typed_opencode("m", None, "/tmp/skillbench/t-0", "stock", None, None, stock=True)
     assert runner.STOCK_SKILLS in prepare
+
+
+def test_the_pi_footer_extension_ships_beside_the_runner_and_is_passed_to_pi():
+    from app import runner
+    with open(runner.PI_STATS_SOURCE, encoding="utf-8") as fh:
+        source = fh.read()
+    # The three things the footer depends on. A rename in pi shows up here as a
+    # missing name, and not as a run whose every case dies on a missing file.
+    for name in ("setFooter", "session_start", "tool_execution_end"):
+        assert name in source
+    _, launch, _, _ = runner._typed_pi("m", None, "/tmp/skillbench/t-0")
+    assert f"--extension /tmp/skillbench/t-0/{runner.PI_STATS_NAME}" in launch
+
+
+def test_an_arm_without_stock_skills_cannot_read_them_from_disk(monkeypatch):
+    from app import runner
+    monkeypatch.setattr(runner.db, "record_case", lambda *a, **k: None)
+
+    class FakeVM:
+        name, agent, ollama_host = "a", "pi", None
+
+        def __init__(self, variant):
+            self.variant, self.ran = variant, []
+
+        async def compositor_ok(self):
+            return True
+
+        async def deliver_skill(self, variant, files):
+            return None
+
+        async def run(self, command, timeout=60):
+            self.ran.append(command)
+            return 0, ""
+
+        async def check(self, command, timeout=60):
+            self.ran.append(command)
+            if command == runner.HIDE_STOCK or command == runner.SHOW_STOCK:
+                return ""
+            raise vmmod.VMError("stop here")       # the harness itself is not under test
+
+        async def put(self, *a, **k):
+            return None
+
+    order = {}
+    for variant in ("none", "stock"):
+        machine = FakeVM(variant)
+        asyncio.run(runner._one_typed_case(machine, 1, {"lane": "agentic"},
+                                           {"id": "t", "prompt": "p"}, "m", 0, {}, {}))
+        order[variant] = [c for c in machine.ran if c in (runner.HIDE_STOCK, runner.SHOW_STOCK)]
+    # Every case starts by clearing a mount an earlier case may have left, and ends by
+    # removing its own, even when the case dies part way.
+    assert order["none"] == [runner.SHOW_STOCK, runner.HIDE_STOCK, runner.SHOW_STOCK]
+    assert order["stock"] == [runner.SHOW_STOCK, runner.SHOW_STOCK]
+    assert "tmpfs" in runner.HIDE_STOCK and runner.STOCK_SKILLS in runner.HIDE_STOCK

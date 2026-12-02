@@ -86,6 +86,14 @@ set -euo pipefail
 
 # ---- 1. never lock, blank or suspend ---------------------------------------
 omarchy-toggle-idle stay-awake >/dev/null
+
+# 3D in the browser. A test VM has no GPU, and Chromium refuses WebGL on the software
+# renderer unless told otherwise, so every three.js game showed a "no 3D" error and
+# `omarchy agent look page` reported a WebGL error for any game an agent built. With
+# these three flags the page renders through SwiftShader. Found on 2026-12-02.
+for flag in --enable-unsafe-swiftshader --ignore-gpu-blocklist --use-angle=swiftshader; do
+  grep -qxF -- "$flag" ~/.config/chromium-flags.conf 2>/dev/null || echo "$flag" >> ~/.config/chromium-flags.conf
+done
 omarchy-toggle screensaver-off on
 
 echo "$PASSWORD" | sudo -S -v 2>/dev/null       # cache sudo; heredocs below need stdin

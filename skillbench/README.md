@@ -74,7 +74,7 @@ scan ran it bare against all 14 tool-capable models ([MODELS.md](MODELS.md)).
 
 Three things keep the numbers honest:
 
-- **Control benches.** Six of the eighteen (`linux-disk-full`, `linux-runaway-process`,
+- **Control benches.** Six of the nineteen (`linux-disk-full`, `linux-runaway-process`,
   `linux-boot-partition-full`, `linux-pacman-keyring`, and `linux-agentic-triage` plus
   `linux-agentic-deep-triage` for the agentic lane) are general Linux that the skill says
   nothing about. A bare model should already score well and the skill should barely
@@ -245,7 +245,7 @@ MODELS.md     which local models can drive the agentic lane, and why most cannot
 ZEN.md        the cloud gateway, and the ways a run against it silently corrupts
 RESULTS.md    every published figure; rendered onto the public site
 results/      the tracked export of the results DB; the only derived artefact that is
-benches/      18 specs: 6 Omarchy chat + 4 Omarchy agentic, 6 controls (2 of them
+benches/      19 specs: 6 Omarchy chat + 5 Omarchy agentic, 6 controls (2 of them
               agentic), gauntlet, crash
   CLAUDE.md   the bench-spec schema -- read this before writing or editing a bench
 skills.yaml   skill bundle manifest

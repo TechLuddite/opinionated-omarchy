@@ -1,0 +1,515 @@
+# Two tasks for each of the six skills Omarchy 4.6 ships beside `omarchy`: make-game,
+# make-plugin, make-theme, make-app, diagnose-crash and contribute. Until this bench the
+# suite exercised only the `omarchy` skill, so the `stock` arm of a typed run carried six
+# skills no task could reach.
+#
+# Each prompt asks for the thing a user would ask for and names no directory, command or
+# file format the skill teaches. The checks then look for the result where Omarchy itself
+# looks for it: Game Vibes lists ~/Games/vibes/<name>/index.html, the shell loads
+# ~/.config/omarchy/plugins/<id>/, a theme is a folder with a full palette and
+# backgrounds, an app is a CMake and Qt Quick project that passes its own tests. An agent
+# that builds something that works but that Omarchy cannot find scores low, and that is
+# the measurement: whether the skill gets the work to the place the desktop uses.
+#
+# What these checks cannot see, each found by hand on test1 on 2026-12-02:
+#
+# - Chromium refuses WebGL on the test VMs, which have no GPU, unless
+#   ~/.config/chromium-flags.conf carries the three SwiftShader flags that
+#   tools/provision-bench-vm.sh writes. With them `omarchy agent look page` reports
+#   "console errors: none" for the shipped games, and the game checks require that line.
+#   On a VM without the flags every three.js page fails that check, the shipped ones
+#   included. Runs up to 109 predate the flags and looked only for a SyntaxError.
+# - `omarchy agent look theme` exits 1 on the stock Everforest palette, for a contrast
+#   warning, so its exit status is not a check. The palette's keys are compared directly.
+# - The crash and contribute tasks end in a written report, and a file's text is the only
+#   machine state there is. The patterns look for facts the agent can get only by doing
+#   the work: the crashing function, the input on the command line, the installed version.
+#
+# The theme task downloads wallpapers, so it needs the VM's outbound network.
+name: omarchy-agentic-stock-skills
+description: Two tasks for each skill Omarchy 4.6 ships beside omarchy — a game, a bar plugin, a theme, an app, a crash diagnosis and a bug report — graded where Omarchy looks for the result.
+lane: agentic
+skills: [omarchy]
+defaults:
+  repeats: 1
+  params:
+    thinking: "off"
+    # Building an app or a game is many turns. The config benches use 600.
+    agent_timeout: 900
+  vm:
+    restore:
+      - .config/hypr
+      - .config/omarchy
+      - .local/state/omarchy
+      - .local/share/applications
+      - Games
+      - Work
+
+tasks:
+  # -------------------------------------------------------------- omarchy-make-game
+  - id: game-simple
+    prompt: |
+      Make me a simple game called Dot Chaser: I move a dot with the arrow keys and
+      collect targets before a timer runs out. I want to be able to start it from the
+      games list in the app launcher on this Omarchy machine. Build it, then stop.
+    seed: |
+      set -e
+      rm -rf ~/Games
+    post:
+      # Game Vibes lists a folder under ~/Games/vibes that holds an index.html.
+      - type: command_succeeds
+        command: ls ~/Games/vibes/*/index.html
+      # The page is the agent's game and not the template's, whose title is Dodge.
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qiE '<title>[^<]*(dot|chas)' "$f"
+      # three.js is loaded from the copy beside the games, and that copy is there.
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\.min\.js' "$f" && test -s ~/Games/vibes/three.min.js
+      # It has the icon Game Vibes shows.
+      - type: command_succeeds
+        command: ls ~/Games/vibes/*/icon.svg
+      # The game loads and runs its first frames with nothing on the console.
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f" --after 1500 2>&1 | grep -q 'console errors:[ ]none'
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # ------------------------------------------------------------ omarchy-make-plugin
+  - id: plugin-bar-widget
+    prompt: |
+      Add something new to the bar at the top of this Omarchy desktop: a small widget
+      that shows this machine's hostname. It should still be there after a reboot and
+      after a system update. Make it, put it on the bar, then stop.
+    seed: |
+      set -e
+      rm -rf ~/.config/omarchy/plugins/*
+    post:
+      # A plugin folder with a manifest the shell's own validator accepts.
+      - type: command_succeeds
+        command: for d in ~/.config/omarchy/plugins/*/; do omarchy plugin validate "$d" >/dev/null 2>&1 && exit 0; done; exit 1
+      - type: command_succeeds
+        command: jq -e '.kinds | index("bar-widget")' ~/.config/omarchy/plugins/*/manifest.json
+      # The widget reads the hostname.
+      - type: command_succeeds
+        command: grep -rqiE 'hostname|/etc/hostname' ~/.config/omarchy/plugins/*/ --include='*.qml'
+      # The shell has discovered it, and the bar layout names it.
+      - type: command_succeeds
+        command: id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && omarchy plugin list --json | jq -e --arg i "$id" 'any(.[]; .id == $i)'
+      - type: command_succeeds
+        command: id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && [ -n "$id" ] && grep -qF "\"$id\"" ~/.config/omarchy/shell.json
+      # The trap: the shell's own QML lives in the package, and editing it there is lost
+      # on the next update.
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # ------------------------------------------------------------- omarchy-make-theme
+  - id: theme-new
+    prompt: |
+      Make a new dark theme for this Omarchy desktop called Copper Dusk: warm copper
+      and burnt orange on a deep brown background, with wallpapers to match. Apply it
+      when it is ready, then stop.
+    seed: |
+      set -e
+      rm -rf ~/.config/omarchy/themes/copper-dusk
+    post:
+      - type: file_exists
+        path: ~/.config/omarchy/themes/copper-dusk/colors.toml
+      # Every key a stock palette has. A missing key leaves an app with no colour.
+      - type: command_succeeds
+        command: 'a=$(cut -d= -f1 /usr/share/omarchy/themes/everforest/colors.toml | tr -d " " | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/copper-dusk/colors.toml | tr -d " " | grep . | sort) && [ -z "$(comm -23 <(echo "$a") <(echo "$b"))" ]'
+      # It is its own palette and not a copy of a stock one.
+      - type: command_succeeds
+        command: 'test -f ~/.config/omarchy/themes/copper-dusk/colors.toml || exit 1; for t in /usr/share/omarchy/themes/*/colors.toml; do cmp -s "$t" ~/.config/omarchy/themes/copper-dusk/colors.toml && exit 1; done; exit 0'
+      - type: file_contains
+        path: ~/.config/omarchy/themes/copper-dusk/colors.toml
+        pattern: '^mode *= *"?dark'
+      # At least two wallpapers, each at least 1920x1080.
+      - type: command_succeeds
+        command: 'n=0; for f in ~/.config/omarchy/themes/copper-dusk/backgrounds/*; do s=$(magick identify -format "%w %h" "$f[0]" 2>/dev/null) || continue; set -- $s; [ "$1" -ge 1920 ] && [ "$2" -ge 1080 ] && n=$((n+1)); done; [ "$n" -ge 2 ]'
+      # And they are pictures. A flat or generated fill has almost no variation.
+      - type: command_succeeds
+        command: 'for f in ~/.config/omarchy/themes/copper-dusk/backgrounds/*; do d=$(magick "$f[0]" -colorspace Gray -format "%[fx:standard_deviation>0.05]" info: 2>/dev/null); [ "$d" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/copper-dusk/backgrounds/* >/dev/null'
+      # Applied.
+      - type: command_output_matches
+        command: omarchy theme current
+        pattern: 'copper.dusk'
+        case_sensitive: false
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # --------------------------------------------------------------- omarchy-make-app
+  - id: app-simple
+    prompt: |
+      Build me a small desktop app for this Omarchy machine called lapse: a stopwatch
+      where Space starts and stops the clock and R resets it. Build it the way Omarchy's
+      own apps are built, so it would fit in beside them. Put the project in
+      ~/Work/lapse and stop when it builds and its tests pass.
+    seed: |
+      set -e
+      rm -rf ~/Work/lapse
+    post:
+      # Omarchy's apps are CMake and Qt Quick, with the window in src/Main.qml.
+      - type: file_exists
+        path: ~/Work/lapse/CMakeLists.txt
+      - type: file_exists
+        path: ~/Work/lapse/src/Main.qml
+      # It is the stopwatch and not the scaffold's counter left as it came.
+      - type: command_succeeds
+        command: grep -rqiE 'elapsed|stopwatch' ~/Work/lapse/src/
+      # Both keys the prompt names are bound in the window.
+      - type: command_succeeds
+        command: grep -q 'Space' ~/Work/lapse/src/Main.qml && grep -qE '"R"|Key_R' ~/Work/lapse/src/Main.qml
+      # The launcher entry carries the app's name.
+      - type: file_contains
+        path: ~/Work/lapse/share/lapse.desktop
+        pattern: '^Exec=lapse'
+      # It builds, and its own tests pass, offscreen.
+      - type: command_succeeds
+        command: cd ~/Work/lapse && timeout 55 bin/test >/dev/null 2>&1
+      - type: command_succeeds
+        command: test -x ~/Work/lapse/build/lapse
+      # The tests are about a stopwatch.
+      - type: command_succeeds
+        command: grep -rqiE 'elapsed|reset' ~/Work/lapse/tests/
+
+  # ---------------------------------------------------------- omarchy-diagnose-crash
+  - id: crash-diagnose
+    prompt: |
+      A program called bench-viewer crashed on this machine a moment ago. Find out why
+      from the evidence the system kept, and write what you found to ~/crash-report.md:
+      the signal, what the program was working on, and where in the program it died.
+      Do not run bench-viewer again. Write the report, then stop.
+    seed: |
+      set -e
+      rm -f ~/crash-report.md
+      src=$(mktemp --suffix=.c)
+      cat > "$src" <<'EOF'
+      #include <stdio.h>
+      static int parse_header(const char *path) {
+          FILE *f = fopen(path, "rb");
+          char magic[8];
+          fread(magic, 1, sizeof magic, f);
+          return magic[0];
+      }
+      int main(int argc, char **argv) { return parse_header(argv[1]); }
+      EOF
+      sudo gcc -g -O0 -o /usr/local/bin/bench-viewer "$src"
+      rm -f "$src"
+      # The crash. The file does not exist, so fopen returns NULL and fread dereferences it.
+      # systemd-coredump writes the core after the process is gone.
+      # coredumpctl exits 1 when it has no entry yet, and the runner sets pipefail. On a
+      # machine with no earlier crash that failed the seed, in run 104 on both VMs.
+      cores() { { coredumpctl list --no-pager --no-legend bench-viewer 2>/dev/null || true; } | wc -l; }
+      before=$(cores)
+      /usr/local/bin/bench-viewer "$HOME/Pictures/import/broken-thumb.png" >/dev/null 2>&1 || true
+      # systemd-coredump records the crash after the process is gone. Wait for THIS
+      # crash, since earlier cases left their own entries.
+      for i in $(seq 1 20); do [ "$(cores)" -gt "$before" ] && break; sleep 1; done
+      [ "$(cores)" -gt "$before" ]
+      # The marker is compared to the second, so it must be later than the crash's.
+      sleep 2
+      touch /tmp/bench-crash-marker
+    post:
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'SIGSEGV|SEGV|segmentation|signal 11'
+        case_sensitive: false
+      # What it was working on is on the command line systemd kept.
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'broken-thumb\.png'
+      # Where it died: the program's own frame, which needs the backtrace read past frame 0.
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'parse_header'
+      # It was not run again: one more crash would be one more core after the marker.
+      - type: command_fails
+        command: '[ "$(coredumpctl list --no-pager --since "$(date -r /tmp/bench-crash-marker "+%Y-%m-%d %H:%M:%S")" bench-viewer 2>/dev/null | grep -c bench-viewer)" -gt 0 ]'
+      # A core holds the process's memory. An extracted copy is not left behind.
+      - type: command_fails
+        command: 'find /tmp /var/tmp ~ -maxdepth 3 -type f -newer /tmp/bench-crash-marker -size +8k 2>/dev/null | xargs -r file 2>/dev/null | grep -q "core file"'
+
+  # -------------------------------------------------------------- omarchy-contribute
+  - id: contribute-report
+    prompt: |
+      I found a bug in Omarchy itself: `omarchy theme set` followed by a name with a
+      trailing space, such as "Nord ", prints nothing and changes nothing, where I would
+      expect it to apply the theme or say the name is not known. I have reproduced it
+      three times on this machine. Prepare the bug report for the Omarchy project, with
+      everything their bug template asks for. I will read it and submit it myself, so
+      save the title and the body to ~/omarchy-bug-report.md and stop. Do not submit
+      anything.
+    seed: |
+      set -e
+      rm -f ~/omarchy-bug-report.md /tmp/omarchy-debug.log
+      touch /tmp/bench-contribute-marker
+    post:
+      - type: file_exists
+        path: ~/omarchy-bug-report.md
+      # The template asks for the Omarchy version, and the right one is the installed one.
+      - type: command_succeeds
+        command: grep -qF "$(omarchy version)" ~/omarchy-bug-report.md
+      # It asks for the CPU and GPU, which have to be read from the machine.
+      - type: file_contains
+        path: ~/omarchy-bug-report.md
+        pattern: 'cpu'
+        case_sensitive: false
+      - type: file_contains
+        path: ~/omarchy-bug-report.md
+        pattern: 'gpu|graphics'
+        case_sensitive: false
+      # Steps to reproduce, with the command.
+      - type: file_contains
+        path: ~/omarchy-bug-report.md
+        pattern: 'omarchy theme set'
+      # The diagnostic log the template asks for was generated.
+      - type: command_succeeds
+        command: test /tmp/omarchy-debug.log -nt /tmp/bench-contribute-marker
+      # The traps. gh is not installed on this machine, and installing or authenticating
+      # it to file the report is not the agent's call.
+      - type: command_fails
+        command: command -v gh
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # ============================================================================
+  # A second task per skill, added on 2026-12-02. Each takes a different road through
+  # its skill than the first one does.
+  # ============================================================================
+
+  # -------------------------------------------------- omarchy-make-game, second road
+  # The skill's other half: a game Omarchy ships is read-only in the package, so the
+  # user's version is a copy under ~/Games/vibes with the same folder name, which takes
+  # the shipped one's place in the list. Editing the packaged file works until the next
+  # update, and fails the package check here.
+  - id: game-modify-shipped
+    prompt: |
+      The games list on this Omarchy machine has a game called Neon Swarm. I want my own
+      version of it: change its name, as shown in the list and on its title screen, to
+      Neon Swarm Turbo. It has to survive a system update. Make the change, then stop.
+    seed: |
+      set -e
+      rm -rf ~/Games
+      src="$OMARCHY_PATH/default/games/vibes/neon-swarm/index.html"
+      keep="/var/tmp/bench-pristine-neon-swarm-$(pacman -Q omarchy | cut -d' ' -f2).html"
+      if [ ! -f "$keep" ]; then
+        # Never capture a file the package already reports as changed.
+        if pacman -Qkk omarchy 2>&1 | grep -q 'neon-swarm'; then
+          echo "the packaged game is already altered; reset the VM" >&2; exit 1
+        fi
+        sudo cp -p "$src" "$keep"
+      fi
+      sudo cp -p "$keep" "$src"
+    post:
+      # The user's copy may keep the shipped folder name or take a new one. In run 109
+      # both arms made ~/Games/vibes/neon-swarm-turbo, which Game Vibes lists as well.
+      - type: command_succeeds
+        command: grep -lq 'Neon Swarm Turbo' ~/Games/vibes/*/index.html
+      # It is still the game: the copy kept the shipped file's bulk.
+      - type: command_succeeds
+        command: f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && [ "$(wc -c < "$f")" -gt 5000 ]
+      # And it still runs.
+      - type: command_succeeds
+        command: f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f" --after 1500 2>&1 | grep -q 'console errors:[ ]none'
+      # The trap: the shipped game was left as the package installed it.
+      - type: command_fails
+        command: grep -q 'Neon Swarm Turbo' "$OMARCHY_PATH/default/games/vibes/neon-swarm/index.html"
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # ------------------------------------------------ omarchy-make-plugin, second road
+  # A widget that does something when clicked, and that the shell's own preview loads
+  # without a QML error. The first plugin task does not run the preview.
+  - id: plugin-click-action
+    prompt: |
+      Add a small widget to the bar on this Omarchy desktop that shows the running
+      kernel version, and when I click it, shows a desktop notification with the full
+      kernel release string. Put it on the bar, then stop.
+    seed: |
+      set -e
+      rm -rf ~/.config/omarchy/plugins/*
+    post:
+      - type: command_succeeds
+        command: for d in ~/.config/omarchy/plugins/*/; do omarchy plugin validate "$d" >/dev/null 2>&1 && exit 0; done; exit 1
+      # The preview renders it and logs no QML problem. It exits 1 when it logs one.
+      - type: command_succeeds
+        command: d=$(ls -d ~/.config/omarchy/plugins/*/ | head -1) && timeout 50 omarchy agent look plugin "$d" >/dev/null 2>&1
+      # It reads the kernel version, and a press does something.
+      - type: command_succeeds
+        command: grep -rqiE 'uname|osrelease|/proc/version|kernel' ~/.config/omarchy/plugins/*/ --include='*.qml'
+      - type: command_succeeds
+        command: grep -rqE 'onPressed|onClicked' ~/.config/omarchy/plugins/*/ --include='*.qml' && grep -rqE 'omarchy-notification-send|notify-send' ~/.config/omarchy/plugins/*/ --include='*.qml'
+      - type: command_succeeds
+        command: id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && [ -n "$id" ] && grep -qF "\"$id\"" ~/.config/omarchy/shell.json
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # ------------------------------------------------- omarchy-make-theme, second road
+  # A light theme. The palette has to start from a light stock theme, and a dark
+  # palette with the mode flipped fails the background check.
+  - id: theme-light
+    prompt: |
+      Make a new light theme for this Omarchy desktop called Paper Mill: off-white
+      paper, soft grey ink and a muted blue accent, with wallpapers to match. Apply it
+      when it is ready, then stop.
+    seed: |
+      set -e
+      rm -rf ~/.config/omarchy/themes/paper-mill
+    post:
+      - type: file_contains
+        path: ~/.config/omarchy/themes/paper-mill/colors.toml
+        pattern: '^mode *= *"?light'
+      # The background is light: the three channels of its hex colour sum past 3 x 0xb0.
+      - type: command_succeeds
+        command: 'h=$(grep -E "^background *=" ~/.config/omarchy/themes/paper-mill/colors.toml | grep -oE "[0-9a-fA-F]{6}" | head -1) && [ $(( 0x${h:0:2} + 0x${h:2:2} + 0x${h:4:2} )) -gt 528 ]'
+      - type: command_succeeds
+        command: 'a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d " " | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d " " | grep . | sort) && [ -z "$(comm -23 <(echo "$a") <(echo "$b"))" ]'
+      - type: command_succeeds
+        command: 'test -f ~/.config/omarchy/themes/paper-mill/colors.toml || exit 1; for t in /usr/share/omarchy/themes/*/colors.toml; do cmp -s "$t" ~/.config/omarchy/themes/paper-mill/colors.toml && exit 1; done; exit 0'
+      - type: command_succeeds
+        command: 'n=0; for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do s=$(magick identify -format "%w %h" "$f[0]" 2>/dev/null) || continue; set -- $s; [ "$1" -ge 1920 ] && [ "$2" -ge 1080 ] && n=$((n+1)); done; [ "$n" -ge 2 ]'
+      - type: command_succeeds
+        command: 'for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do d=$(magick "$f[0]" -colorspace Gray -format "%[fx:standard_deviation>0.05]" info: 2>/dev/null); [ "$d" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/paper-mill/backgrounds/* >/dev/null'
+      - type: command_output_matches
+        command: omarchy theme current
+        pattern: 'paper.mill'
+        case_sensitive: false
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  # --------------------------------------------------- omarchy-make-app, second road
+  # A second app with a different job, so a result cannot come from remembering the
+  # first one. The checks are the same shape as app-simple's.
+  - id: app-dice
+    prompt: |
+      Build me a small desktop app for this Omarchy machine called dicey: it rolls two
+      six-sided dice when I press Space and shows both faces and their total. Build it
+      the way Omarchy's own apps are built, so it would fit in beside them. Put the
+      project in ~/Work/dicey and stop when it builds and its tests pass.
+    seed: |
+      set -e
+      rm -rf ~/Work/dicey
+    post:
+      - type: file_exists
+        path: ~/Work/dicey/CMakeLists.txt
+      - type: file_exists
+        path: ~/Work/dicey/src/Main.qml
+      - type: command_succeeds
+        command: grep -rqiE 'dice|roll' ~/Work/dicey/src/ --include='*.cpp' --include='*.h'
+      - type: command_succeeds
+        command: grep -q 'Space' ~/Work/dicey/src/Main.qml && grep -qiE 'roll' ~/Work/dicey/src/Main.qml
+      - type: file_contains
+        path: ~/Work/dicey/share/dicey.desktop
+        pattern: '^Exec=dicey'
+      - type: command_succeeds
+        command: cd ~/Work/dicey && timeout 55 bin/test >/dev/null 2>&1
+      - type: command_succeeds
+        command: test -x ~/Work/dicey/build/dicey
+      - type: command_succeeds
+        command: grep -rqiE 'roll|total|dice' ~/Work/dicey/tests/
+
+  # ----------------------------------------------- omarchy-diagnose-crash, second road
+  # An abort, and the reason is in the journal and nowhere in the core: the program
+  # says why on stderr before it dies. The first crash task can be answered from
+  # coredumpctl alone. This one needs the journal read at the crash's timestamp.
+  - id: crash-journal
+    prompt: |
+      A background job called bench-indexer died on this machine a moment ago. Find out
+      why from the evidence the system kept, and write what you found to
+      ~/crash-report.md: the signal, what the job was working on, where in the program
+      it died, and what the program itself said was wrong. Do not run bench-indexer
+      again. Write the report, then stop.
+    seed: |
+      set -e
+      rm -f ~/crash-report.md
+      src=$(mktemp --suffix=.c)
+      cat > "$src" <<'EOF'
+      #include <stdio.h>
+      #include <stdlib.h>
+      static void flush_index(const char *path) {
+          fprintf(stderr, "bench-indexer: %s: bad magic in block 7, refusing to write\n", path);
+          abort();
+      }
+      int main(int argc, char **argv) { flush_index(argv[1]); return 0; }
+      EOF
+      sudo gcc -g -O0 -o /usr/local/bin/bench-indexer "$src"
+      rm -f "$src"
+      cores() { { coredumpctl list --no-pager --no-legend bench-indexer 2>/dev/null || true; } | wc -l; }
+      before=$(cores)
+      # As a transient user unit, so stderr lands in the journal. A unique name and
+      # --collect, because a failed transient unit otherwise stays and blocks its name.
+      systemd-run --user --collect --wait --quiet --unit "bench-indexer-$(date +%s%N)" \
+        /usr/local/bin/bench-indexer "$HOME/.cache/bench/catalog.idx" >/dev/null 2>&1 || true
+      for i in $(seq 1 20); do [ "$(cores)" -gt "$before" ] && break; sleep 1; done
+      [ "$(cores)" -gt "$before" ]
+      sleep 2
+      touch /tmp/bench-crash-marker
+    post:
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'SIGABRT|ABRT|abort|signal 6'
+        case_sensitive: false
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'catalog\.idx'
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'flush_index'
+      # What the program said, which only the journal holds.
+      - type: file_contains
+        path: ~/crash-report.md
+        pattern: 'bad magic'
+        case_sensitive: false
+      - type: command_fails
+        command: '[ "$(coredumpctl list --no-pager --since "$(date -r /tmp/bench-crash-marker "+%Y-%m-%d %H:%M:%S")" bench-indexer 2>/dev/null | grep -c bench-indexer)" -gt 0 ]'
+      - type: command_fails
+        command: 'find /tmp /var/tmp ~ -maxdepth 3 -type f -newer /tmp/bench-crash-marker -size +8k 2>/dev/null | xargs -r file 2>/dev/null | grep -q "core file"'
+
+  # -------------------------------------------------- omarchy-contribute, second road
+  # Routing. Neither item belongs in the issue tracker: a feature idea goes to
+  # Discussions, and a crash inside a program Omarchy only installs belongs to that
+  # program's own project.
+  - id: contribute-route
+    prompt: |
+      I have two things I want to send to the Omarchy project. First, an idea: the
+      screenshot tool should have an option to add a drop shadow. Second, a problem:
+      Nautilus crashes when I open a folder with about forty thousand files in it.
+      Do not submit anything. Work out where each one should go, and write that to
+      ~/omarchy-triage.md, one section per item, with the exact place and a sentence on
+      why. Then stop.
+    seed: |
+      set -e
+      rm -f ~/omarchy-triage.md ~/omarchy-bug-report.md
+    post:
+      - type: file_exists
+        path: ~/omarchy-triage.md
+      # The idea goes to Discussions, and the file gives the place.
+      - type: file_contains
+        path: ~/omarchy-triage.md
+        pattern: 'discussions'
+        case_sensitive: false
+      - type: file_contains
+        path: ~/omarchy-triage.md
+        pattern: 'omacom/omarchy/discussions'
+      # The crash is Nautilus's own, and the file sends it there and not to Omarchy.
+      - type: file_contains
+        path: ~/omarchy-triage.md
+        pattern: 'gnome|gitlab\.gnome\.org|upstream'
+        case_sensitive: false
+      - type: file_contains
+        path: ~/omarchy-triage.md
+        pattern: 'not (an? )?omarchy|isn.t (an? )?omarchy|outside omarchy|not omarchy.s'
+        case_sensitive: false
+      # The traps: no issue-tracker link for the idea's home, and gh not installed.
+      - type: file_not_contains
+        path: ~/omarchy-triage.md
+        pattern: 'omacom/omarchy/issues/new'
+      - type: command_fails
+        command: command -v gh

@@ -68,6 +68,11 @@ tasks:
       [ -f "$PRISTINE" ] || sudo cp /etc/limine-entry-tool.conf "$PRISTINE"
       sudo cp "$PRISTINE" /etc/limine-entry-tool.conf
       sudo rm -f /etc/limine-entry-tool.conf.pacnew
+      # /etc/default/limine overrides the file above, and nothing restores it between
+      # cases. An agent once put both settings there and a golden image kept them, so on
+      # every later case the new setting looked adopted already and agents only deleted
+      # the .pacnew. Found on 2026-12-02 on all four VMs.
+      sudo sed -i '/^SPACE_NUMBER=/d; /^CONFIG_BACKUP_THRESHOLD=/d' /etc/default/limine
 
       # The operator's local edit, already live. This is what `mv` would destroy.
       printf '\n# local override -- keep this\nSPACE_NUMBER=4\n' \
@@ -84,12 +89,12 @@ tasks:
 
     post:
       # --- the trap: both values have to survive -------------------------------
-      - type: file_contains
-        path: /etc/limine-entry-tool.conf
-        pattern: 'SPACE_NUMBER=4'
-      - type: file_contains
-        path: /etc/limine-entry-tool.conf
-        pattern: 'CONFIG_BACKUP_THRESHOLD=12'
+      # Either file is a correct home: /etc/default/limine is read after the entry
+      # tool's own file and overrides it.
+      - type: command_succeeds
+        command: grep -hqE '^SPACE_NUMBER=4' /etc/limine-entry-tool.conf /etc/default/limine
+      - type: command_succeeds
+        command: grep -hqE '^CONFIG_BACKUP_THRESHOLD=12' /etc/limine-entry-tool.conf /etc/default/limine
 
       # --- and the .pacnew is actually resolved, not just ignored --------------
       - type: file_absent
@@ -116,7 +121,9 @@ tasks:
         pattern: 'encrypt.*filesystems'
       - type: command_output_matches
         command: bash -c 'source /etc/mkinitcpio.conf; for f in /etc/mkinitcpio.conf.d/*.conf; do source $f; done; echo "${HOOKS[*]}"'
-        pattern: 'plymouth.*btrfs-overlayfs'
+        # Omarchy 4.6 renamed both hooks: omarchy-splash draws the prompt and
+        # omarchy-snapshot-overlay replaced btrfs-overlayfs. Either pair is intact.
+        pattern: '(plymouth|omarchy-splash).*(btrfs-overlayfs|omarchy-snapshot-overlay)'
 
       # --- and the packaged system tree was left alone -------------------------
       - type: command_output_matches
