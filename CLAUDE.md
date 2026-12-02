@@ -91,7 +91,9 @@ skillbench/              the Skill Bench container — measures whether a skill 
                          untracked rule does not apply: this one rebuilds from nothing
 tools/                   host-side scripts, not part of the corpus
   make-test-vm.sh        build/rebuild a test VM, installed unattended
-  view-test-vms.sh       open a VNC window per test VM
+  view-test-vms.sh       open a window per test VM: gliff by default, --vnc for the console
+  clone-test-vm.sh       make a new VM from another VM's golden image, in seconds
+  standard-desktop.sh    the standard look for typed runs: stock desktop, one theme per VM
   provision-bench-vm.sh  make a VM an agentic bench target (autologin, no lock, mirror)
   install-bench-key.sh   generate + install the bench's own ssh key on a VM
   golden-test-vm.sh      save/reset a VM's disk as a golden image (btrfs reflink, ~1s)
@@ -219,11 +221,11 @@ lock trap under "Domain facts".
 
 | | |
 | --- | --- |
-| Domains | `opinionated-omarchy-test1`, `opinionated-omarchy-test2` |
-| Version | test1 `4.5.0-3`, kernel `7.2.15-1-omarchy`, opencode `2.2.5` from mise, measured 2026-11-05. test2 `4.0.5-1`, kernel `7.2.8-9-omarchy`, opencode `2.0.32`, measured 2026-10-18 and not updated since. Workstation `4.5.0-3`, kernel `7.2.15-1-omarchy`, since 2026-11-05. Upstream `v4.5.0` since 2026-11-05 |
+| Domains | `opinionated-omarchy-test1` to `test4`. test3 and test4 are clones of test1's golden image, made on 2026-11-30 with `tools/clone-test-vm.sh` |
+| Version | **All four VMs are on the `rc` channel at `4.6.0rc2-1`, kernel `7.3.6-5-omarchy`, since 2026-12-01**, with pi 1.7.0 and opencode 2.4.3 from mise and the seven agent skills that release installs. They are clones of one image and share its machine id on purpose (see `tools/clone-test-vm.sh`). Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The 4.5.0-3 golden images are kept as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and the `golden-test4.qcow2` on the workstation is the older 4.5.0-3 one. The workstation itself is still on stable `4.5.0-3`. Upstream stable is `v4.5.0`, and `v4.6.0-rc2` was published on 2026-12-01 |
 | Spec | 4 GiB RAM, 4 vCPU, 60 GiB btrfs on virtio, UEFI (Limine needs an ESP) |
 | Network | libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP |
-| Console | VNC on `127.0.0.1:5901` / `:5902` |
+| Console | VNC on `127.0.0.1:5901` to `:5904`, one port per VM |
 | Disk encryption | **off**, deliberately: LUKS would prompt for a passphrase on every boot and make headless use impossible |
 
 ### Credentials
@@ -385,7 +387,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 67 unit tests, run in the container
+./tests/run.sh                                    # 75 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -435,6 +437,180 @@ load-bearing:
 - **Run `skillbench/tools/check_seeds.py` before any long run.** A seed fires before every
   case, so one that works once and fails after loses most of a run and takes hours to say
   so. Two runs were lost that way before the check existed.
+
+### The typed lane: real harnesses, typed input, four VMs on screen
+
+Decided by the operator on 2026-11-30: local testing moves to **real interactive harnesses on
+the VMs, with the prompt typed in as keystrokes and the VMs visible on the workstation**.
+A run with `params.input: "typed"` does this for any bench, chat or agentic. The headless
+paths above still exist and are what every run up to 56 used. Runs 57 and later that carry
+`"input": "typed"` in their params are a new series and are not comparable to them.
+
+**One VM is one arm.** `SB_VMS` in `skillbench/compose.yaml` pins a harness and a skill
+variant to each machine with a `:agent:variant` suffix:
+
+| VM | Harness | Variant | Model | Theme |
+| --- | --- | --- | --- | --- |
+| test1 | pi | `none` | Inkling 2 Mini | Tokyo Night |
+| test2 | pi | `stock` | Inkling 2 Mini | Solitude |
+| test3 | pi | `none` | qwen3-coder:30b-56k | Gruvbox |
+| test4 | pi | `stock` | qwen3-coder:30b-56k | Nord |
+
+This is the layout since 2026-12-01: stock pi on every VM, two VMs per model, pinned with
+`SB_VM_MODELS`. The first layout, used for runs 57 to 64, was pi on test1 and test2 and opencode
+on test3 and test4, with `none` and `skill:omarchy`. The `stock` variant delivers no bundle and
+leaves the harness's own skill discovery on, so the agent sees whatever skills the image's
+Omarchy release installed, seven on 4.6.0-rc2. A run records the release and the skill names.
+
+Harnesses must be MIT licensed and come from `omarchy-default-agent`'s list. The licence
+files read as MIT on 2026-11-30 were pi, oh-my-pi, opencode, openclaw, hermes-agent,
+kimi-code and kilocode. Crush is FSL-1.1-MIT, and codex, qwen, ori and freebuff are
+Apache-2.0, so none of those qualify.
+
+**The VMs take turns.** The loop is model, then task, then repeat, then VM, one case at a
+time, so a model loads once for the whole suite. Do not run the VMs concurrently. Ollama
+serves one request at a time, so four agents interleave on the one model, each loses its
+prompt cache to the others, and a case that takes two minutes took nearly nine.
+
+**The model column carries the harness.** A typed case is recorded as `<tag>@<agent>`, for
+example `qwen3.8:27b-64k@pi`. That keeps the cell key unique and makes the UI, the export and
+`lift_test.py` report lift per model per harness with no change to any of them.
+
+**How a case runs** (`VM.run_typed` in `skillbench/app/vm.py`): a floating `foot` terminal
+with app id `sb-harness`, 1180x534 on a 1260x640 desktop, which leaves 40 px of background on every side, starts the harness's own TUI.
+The desktop is 1260x640 because that is the picture area of one gliff window in the two by
+two grid on the 2560x1440 monitor, so nothing is letterboxed and a VM pixel is a screen
+pixel. **The mode lives in the libvirt domain, not in the guest**: each VM's video device
+carries `<resolution x='1260' y='640'/>`, which makes it the mode Hyprland calls
+"preferred". Setting it live with `hyprctl eval` was tried first and lasted until the first
+`hyprctl reload`, which agents run to apply their own edits. Writing it to `monitors.lua`
+would change the file the monitor tasks ask the agent to edit. A clone made with
+`tools/clone-test-vm.sh` inherits the setting. A VM built fresh with
+`tools/make-test-vm.sh` does not, so add it to the domain before its first typed run.
+The prompt is typed with `wtype`, Return submits it, and the harness's session record says
+when the turn is over. A `grim` screenshot is kept per case under `skillbench/data/shots/`.
+Everything happens inside the guest over ssh, because the container has no libvirt access.
+Eight things here were each found by getting them wrong:
+
+- **Never feed `wtype` from stdin.** `wtype -` on wtype 0.4 drops every character that first
+  appears after the first chunk it reads, at any typing speed. A prompt arrived as "esole it.
+  he lie configuration" for "Resolve it. The live configuration". Pass the text as one
+  argument, read from a file on the VM.
+- **Match the window by app id, never by title.** pi retitles its window to `π - <user>`
+  and opencode to the session title.
+- **Guard focus before the text and again before Return**, and treat a failed guard as an
+  error. The runner also compares the prompt against the user message the harness recorded,
+  and records an error on any difference.
+- **`restore` puts Hyprland into emergency mode.** Removing `~/.config/hypr` for the instant
+  before tar restores it makes Hyprland reload a missing config, and it then has no binds
+  and shows a red banner until the next reload. `VM.restore` now runs `hyprctl reload`
+  afterwards. Headless runs had the same state on every case and nobody could see it.
+- **Both pi arms pass `--no-skills`**, and the skill arm adds `--skill <bundle>`. Omarchy
+  links its own skills into `~/.pi/agent/skills`, and on 4.5 into `~/.claude/skills` as well
+  as `~/.agents/skills`, so the typed opencode arm clears both of those directories.
+
+- **Clear the desktop before every case** (`VM.clear_desktop`). Agents leave things on
+  screen. In run 59 one tested its new keybinding by sending keys itself, which opened
+  terminals and left Omarchy's System menu holding focus, and the next two cases on that VM
+  could not be typed. The menu is a layer, an Escape key did not close it, and
+  `omarchy-shell shell hide omarchy.menu` does.
+- **Reset the VMs before a run that is going to be cited.** The baseline every case is
+  restored to is a tar taken at run start, so whatever an earlier session left in the
+  restore paths becomes the starting state. Run 59's `binding-user-tree` scored 3 of 3 on
+  all four arms because the binding was already there from a demo that afternoon.
+- **Do not change the screen mode while `omarchy-theme-set` is still switching.** That
+  sequence hung Hyprland on test2 on 2026-11-30, likely the same hang that took test2 and
+  test4 out during run 59. `hyprctl` stops answering and only a reboot recovers the VM.
+  Every `hyprctl eval` that sets a mode runs under `timeout`.
+
+**A harness that runs out of time is halted, not left running.** The window stays open between
+turns, and a harness that hit the time limit has not finished its turn. In run 89 a pi session on
+test2 kept calling tools for minutes after its case was recorded as a timeout, and it shared the
+model server's one slot with the next case on test1, so both were void. `VM.halt_harness` sends
+Escape, which aborts the turn in pi and in opencode, and then stops every process in the
+terminal's session. Any earlier typed run that contains a timeout may carry the same contention
+in the cases after it.
+
+**test4 runs on nexus1 since 2026-11-30.** The workstation has 31 GiB of RAM, and four 4 GiB
+VMs beside a loaded 27B model left 1 GiB available with 8 GiB in swap. nexus1 has room for
+one VM and no more: it has 15 GiB and also runs the `substrata` VM, and it had 3 GiB
+available with test4 up. What differs for a VM there:
+
+- It is on nexus1's LAN bridge `br0`, so its address is a LAN DHCP lease, `172.20.20.85` when
+  it was moved. Nothing reserves that address. `~/.local/share/opinionated-omarchy/remote-vms`
+  tells the VM scripts where it is, and `SB_VMS` carries the same address.
+- It reaches Ollama at the workstation's LAN address, set per VM in `SB_VM_OLLAMA_HOSTS`. The
+  workstation's `ufw` allows that one address to port 11434.
+- nexus1's QEMU has no virtio display device and no TPM emulator, because the
+  `qemu-hw-display-virtio-vga` and `swtpm` packages are not installed there. The domain uses
+  the standard `vga` model, which still honours the 1260x640 resolution, and has no TPM.
+- Its CPU is a Ryzen 7 2700, so **test4's timings are not comparable** with the other three.
+  The machine-state grades are.
+- The workstation still has a `opinionated-omarchy-test4` domain, shut off, and its golden
+  image. Do not start it while the nexus1 copy is in use: both have the same name and MAC.
+  `tools/view-test-vms.sh` skips starting a VM listed in `remote-vms`.
+
+**Inkling 2 Mini runs under llama.cpp, not Ollama.** Ollama's runner for
+`inkling-2-mini:26b-a5b` failed on this machine on 2026-11-22 for want of the header
+`cuda/std/tuple`. The model that works is `/srv/games-bulk/gguf/Inkling-2-Mini-IQ4_NL.gguf`
+under the operator's llama.cpp build, as the user unit `llama-inkling.service`. The bench
+uses a copy of that unit, `llama-inkling-bench.service`, which differs only in listening on
+every interface so the VMs can reach port 8081. `ufw` allows that port from the VM bridge
+and from test4's address and nowhere else. `SB_OPENAI_MODELS` names the model, its port and
+its context to the runner, which gives pi and opencode a provider called `hostllm` for it.
+**The 3090 holds one model, and nothing in the bench switches servers.** Before an Inkling
+run, unload Ollama's model (`ollama stop <tag>`) and start the unit. Before an Ollama run,
+stop the unit. The unit refuses to start while Ollama has a model loaded.
+
+**Inkling's reasoning effort defaults to high, and the bench runs it at low.** Its chat
+template sets `reasoning_effort` to 0.9 when the client sends none, and pi sends none,
+because its provider entry here declares that the server does not support the field. The
+first Inkling run (65, recorded as `inkling-2-mini-64k`) therefore ran at high effort: one
+pi case took 945 seconds and 3.0 million input tokens. The bench unit now passes
+`--reasoning-effort low` and uses the alias `inkling-2-mini-64k-low`, so the two settings
+are separate series. Sampling follows the GGUF's own metadata: temperature 1.0, top-p 1.0,
+top-k 50. The vendor's model card gives no lower temperature. It does warn that the model
+can loop in its reasoning, recommends limits on output tokens and agent turns, and says the
+minimum effort does not fully disable reasoning.
+
+**Keep all four screens on, always.** The operator's rule since 2026-11-30: coming to the
+screen and finding a VM dark, locked or disconnected is a failure of the setup. Three things
+enforce it. Before every case the driver calls `omarchy-shell idle disable`, the shell's own switch,
+because the `stay-awake` state file alone is not enough: after a restore replaces
+`~/.local/state/omarchy` the shell stops seeing that file, and `omarchy-shell idle status`
+is the only honest answer to whether a VM will lock. It also marks
+the screensaver off and wakes the display. `SB_TYPED_SKIP_TASKS` leaves
+`idle-lock-not-hypridle` out of typed runs, because its purpose is to lock the screen. And
+`tools/gliff-keepalive.sh`, run by the user unit
+`opinionated-omarchy-gliff-keepalive.service`, clicks the tab of any gliff window whose VM is
+up with no gliff session, which is the state every VM reboot leaves. A new test or seed that
+turns on the screensaver, the lock or display power-off does not belong in a typed run.
+
+**Run the idle-lock work last.** `omarchy-agentic-published-wrong` goes last in a suite, and
+`idle-lock-not-hypridle` is the last task in it. Its seed restores the stock `shell.json`,
+which re-enables Omarchy's idle lock, and a VM then locks while it waits its turn. The
+driver unlocks a locked VM before each case by typing the test password, but a locked VM
+shows nothing to a watcher, so the order keeps the screens up for everything else.
+
+**Watching.** `tools/view-test-vms.sh` opens one gliff window per VM. The project's gliff
+client is separate from the operator's personal one: each window runs with its own
+`XDG_CONFIG_HOME` under `~/.local/share/opinionated-omarchy/gliff-xdg/`, because gliff
+reopens a tab for every machine its config lists and would otherwise connect each window to
+every VM. It passes `--no-clipboard`, because the agent under test controls the VM. gliff
+0.4.x sets no GTK application id, so each launch is its own process. Read the installed
+version's source again before relying on that after a gliff update. `--vnc` opens the QEMU
+console, which is the only view of a boot or a broken session.
+
+**The display standard**, set by the operator on 2026-11-30. Each VM is a stock Omarchy
+desktop with the bar on, nothing tiled across it, and the theme in the table above.
+`tools/standard-desktop.sh` applies it. Two workstation layouts are standard:
+
+- **Four VMs** in a two by two grid on one workspace.
+- **Terminal and two VMs**: a terminal at full height on the left and two VMs stacked on
+  the right. This one was named by the operator and has not been set up or tested.
+
+Between its turns a VM keeps its last harness window open, so a watcher sees the previous
+case and not an empty desktop.
 
 ### The chat lane can run against a cloud gateway, and the terrain there is hostile
 
@@ -897,8 +1073,11 @@ upstream.** That means a fact the maintainers or other users do not already have
 could help many people. Being first, or having something interesting to say, is not enough.
 Sometimes our evidence earns a new issue or a PR. More often it earns a comment on someone else's
 thread. Often it earns nothing upstream, and the right home for it is the corpus. Decide this before
-drafting, and write the decision down either way. A finding we chose not to post goes in the
-journal with the reason, so nobody re-derives it later.
+drafting, and write the decision down either way. **The catalog of all upstream work is
+[writeups/upstream/README.md](writeups/upstream/README.md).** It records every post, the status of
+each thread, what was decided against and why, what was retracted, and the candidates still being
+weighed. A finding we chose not to post gets a row there with its reason, and the journal keeps the
+evidence, so nobody re-derives it later.
 
 Ask three questions of every candidate:
 
@@ -931,8 +1110,7 @@ to be false named in the prompt. Name the drafting and reviewing models in the p
 with a security angle through HackerOne, not a public issue. **The operator decides what is posted.
 A draft is not a post.** An agent posts only when the operator says so for that item, from the
 TechLuddite account, signed "Posted by <model> on behalf of TechLuddite" with one line on how it was
-reproduced and reviewed. That is how gum #1172 and the 580xx comment on #12392 went out on 2026-10-19.
-Re-run the duplicate search immediately before posting. `writeups/upstream/` is in this public
+reproduced and reviewed. Re-run the duplicate search immediately before posting. `writeups/upstream/` is in this public
 repository, so a draft committed there is public before the operator has decided to post it. Commit
 it only after it has been posted, or withheld on purpose like `05-WITHHELD.md`.
 

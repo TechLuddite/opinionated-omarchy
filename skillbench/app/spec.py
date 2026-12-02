@@ -168,9 +168,16 @@ def load_skill(name):
 
 # ---------------------------------------------------------------- variants
 
+# The typed lane's "as shipped" arm: no bundle is delivered, and the harness discovers
+# whatever skills the VM's own Omarchy install put in place. What that is depends on the
+# Omarchy release in the image, so each case records the release and a hash of the
+# installed skills. It parses to no bundle, like 'none', and the runner tells them apart.
+STOCK = "stock"
+
+
 def parse_variant(variant):
     """'none' -> []; 'skill:a' -> ['a']; 'skill:a+b' -> ['a','b'] (order significant)."""
-    if variant == "none":
+    if variant in ("none", STOCK):
         return []
     if not variant.startswith("skill:"):
         raise SpecError(f"malformed variant {variant!r}")

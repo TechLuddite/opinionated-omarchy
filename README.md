@@ -93,6 +93,7 @@ documented empty directory on GitHub.
 | Which local models can drive an agent loop | [skillbench/MODELS.md](skillbench/MODELS.md) |
 | The cloud gateway, and how a run silently corrupts | [skillbench/ZEN.md](skillbench/ZEN.md) |
 | Post-mortems | [writeups/](writeups/) |
+| What we sent upstream, and what we chose not to | [writeups/upstream/README.md](writeups/upstream/README.md) |
 | Every session, including the dead ends | [JOURNAL.md](JOURNAL.md) |
 | Orientation for an agent picking this up | [CLAUDE.md](CLAUDE.md) |
 

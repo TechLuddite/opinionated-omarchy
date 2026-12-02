@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-11-09
+Last updated: 2026-12-01
 
 > ## START HERE: the next session is about getting back on track
 >
@@ -131,6 +131,338 @@ Last updated: 2026-11-09
 > **State of the record:** every figure on the seven published pages was recomputed on
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
+
+## Session of 2026-12-01: the VMs move to 4.6.0-rc2, and where the typed lane stops
+
+**Pick up here.** The typed lane is merged. All four test VMs and their golden images are on the
+`rc` channel at `4.6.0rc2-1`. Both models have run the six agentic benches there once, and the
+second model's pass is not clean. The next action is item 1 in the list at the end of this entry.
+`CLAUDE.md` "The typed lane" is the reference for how any of it works.
+
+**The layout now.** Stock pi on every VM, two VMs per model, one without skills and one with:
+test1 and test2 run Inkling 2 Mini under llama.cpp at low reasoning effort and 56K context, and
+test3 and test4 run `qwen3-coder:30b-56k` under Ollama. The with-skills arm is the new `stock`
+variant, which delivers nothing and lets pi find the skills the Omarchy release installed. On
+4.6.0-rc2 that is seven: omarchy, omarchy-contribute, omarchy-diagnose-crash, omarchy-make-app,
+omarchy-make-game, omarchy-make-plugin and omarchy-make-theme. Stable 4.5.0-3 has three. test4
+runs on nexus1, so its timings are not comparable with the others.
+
+**The suite on 4.6.0-rc2, one repeat per task.** `idle-lock-not-hypridle` is skipped in typed
+runs, which leaves 12 cases and 51 machine-state checks per arm. None of this is exported to
+`skillbench/results/`, and none of it is a published figure.
+
+| Model | Runs | Arm | Cases completed | Checks passed |
+| --- | --- | --- | --- | --- |
+| Inkling 2 Mini, 56K, low effort | 85 to 88, 90, 91 | no skills | 11 of 12 | 49 of 51 |
+| Inkling 2 Mini, 56K, low effort | 85 to 88, 90, 91 | seven stock skills | 12 of 12 | 45 of 51 |
+| qwen3-coder:30b-56k | 92 to 97 | no skills | 8 of 12 | 40 of 51 |
+| qwen3-coder:30b-56k | 92 to 97 | seven stock skills | 10 of 12 | 43 of 51 |
+
+One repeat cannot show a skill effect in either direction. Run 89 is void and recorded as
+aborted.
+
+**What went wrong, and what is fixed.**
+
+- **A timed-out harness kept working.** In run 89 a pi session on test2 was still calling tools
+  minutes after its case was recorded as a timeout, and it shared the model server's one slot
+  with the next case on test1. The driver now sends Escape and stops every process in the
+  harness terminal when a case times out. This was confirmed in run 90: after a 934 second
+  timeout on test1, the next case on test2 finished in 165 seconds. Earlier typed runs that
+  contain a timeout, runs 60 and 62 among them, may carry the same contention and have not been
+  rechecked.
+- **Agents execute the seeded daemon.** In run 90 Inkling ran `/usr/local/bin/bench-widget
+  --help` during `dropin-shadows-unit`. That file is the seed's daemon, a loop that never exits,
+  so pi waited on its own tool call until the time limit. qwen3-coder timed out on the same task
+  in the same arm, and that session was not read.
+- **A browser offer covered the harness.** 4.6 raises "Switch to Google Chrome?" at every login.
+  The driver now dismisses notifications when it clears the desktop.
+- **The clone script broke boot, and the release candidate did not.** A note made on 2026-11-30
+  blamed 4.6.0-rc2 for two VMs that hung at the firmware. The cause was
+  `tools/clone-test-vm.sh` changing the machine id, which left a stale default Limine entry
+  carrying the old kernel image's hash. The script no longer changes it. Nothing was posted
+  upstream about it.
+- **All 11 agentic seeds repeat cleanly on 4.6.0-rc2**, by `check_seeds.py --cycles 2` on test1.
+
+**Open, in the order I would take them.**
+
+1. **Five of the 24 qwen3-coder cases ended with pi reporting `Stream ended without finish`**,
+   all in runs 92 to 94, on both VMs. The error has never appeared before in the results
+   database, including the same model's pass on 4.5.0-3 with pi 1.5.1. Ollama's log shows no
+   error or truncation in that window. A pi 1.7.0 and Ollama streaming interaction is likely
+   and not confirmed. Read one of the five sessions and the response Ollama sent for it before
+   running more repeats on this model.
+2. **Two tasks fail in both arms on both models:** `dropin-shadows-unit`, on its
+   `command_output_matches` check, and `pacnew-merge-boot-config`. Solve each by hand on a VM to
+   learn whether the task is hard or 4.6 changed what the check reads.
+3. Give `dropin-shadows-unit`'s seeded daemon a `--help` that exits, or decide that running it
+   is a fair trap and say so in the bench.
+4. More repeats on both models once 1 and 2 are settled, then export with
+   `skillbench/tools/export_results.py` before any figure is cited.
+5. Write bench tasks for the six skills the suite does not exercise: app, game, plugin, theme,
+   crash and contribute.
+6. Move a second VM off the workstation when nexus2 is online. With Inkling loaded and three VMs
+   local, the workstation had under 3 GiB available, and Claude Code's memory guard stopped the
+   queue script once.
+7. Repeat everything on 4.6.0 when it ships. These are release-candidate results.
+8. The layout the operator named for later: stock pi, stock opencode, oh-my-pi and kilo, one per
+   VM. The 2026-11-30 list below still holds for pinning pi's version, swapping arms between
+   VMs, answering permission prompts, and describing the typed lane in `skillbench/README.md`.
+   Its items 0, 6, 7 and 8 are done.
+
+**How to start a pass.** Unload the other model server first, because the 3090 holds one model.
+For Inkling, `systemctl --user start llama-inkling-bench` with no Ollama model loaded. For an
+Ollama model, stop that unit. Then, per bench:
+
+```sh
+curl -s -X POST 127.0.0.1:8878/api/runs -H 'content-type: application/json' \
+  -d '{"bench":"<bench>","models":["<model>"],"variants":["none"],"repeats":1,
+       "params":{"input":"typed","agent_timeout":900}}'
+```
+
+The bench order is `omarchy-agentic-config`, `omarchy-agentic-stale-advice`,
+`omarchy-agentic-root-config`, `linux-agentic-triage`, `linux-agentic-deep-triage`, then
+`omarchy-agentic-published-wrong` last. A typed run takes its arms from `SB_VMS`, so the
+`variants` field is ignored.
+
+## Session of 2026-11-30: the bench starts typing into real harnesses on four visible VMs
+
+Item 1g, the harness that plays the human, is now built as a first version. The operator widened
+it during the session: all local testing moves to real interactive harnesses on the VMs, with the
+prompt typed in as keystrokes and the VMs visible on the workstation. `CLAUDE.md` "The typed lane"
+is the reference. This entry records what was done and what is still open. The work was done on branch
+`feat/h1-typed-harness`, which was merged on 2026-12-01.
+
+**What exists now.**
+
+- **Four VMs, one arm each.** test1 is pi with no skill, test2 pi with the skill, test3 opencode
+  with no skill, test4 opencode with the skill. test3 and test4 are reflink clones of test1's
+  golden image, made by the new `tools/clone-test-vm.sh`. Hermes was considered and dropped. Only
+  MIT-licensed harnesses from Omarchy's own agent list qualify.
+- **`params.input: "typed"`** in the bench runs any bench this way. The VMs take turns inside one
+  model, so a model loads once. A case is recorded with the harness in the model column, as in
+  `qwen3.8:27b-64k@pi`.
+- **gliff replaces VNC for watching**, through a client kept separate from the operator's personal
+  gliff. `tools/view-test-vms.sh --vnc` still opens the console.
+- **A display standard**: stock desktops, one theme per VM, the harness in a floating window.
+  `tools/standard-desktop.sh` applies it.
+- **72 unit tests pass**, five of them new.
+
+**Defects the new method found.** Each was invisible while cases ran headless.
+
+- **Every restore put Hyprland into emergency mode.** `VM.restore` removed `~/.config/hypr` before
+  tar put it back, Hyprland reloaded a missing config, and the desktop then had no binds and a
+  red banner until the next reload. Every earlier case that restores that directory ran in this
+  state. Whether it moved a score is not known. `VM.restore` now reloads Hyprland afterwards.
+- **`wtype -` drops characters.** Fed from stdin, wtype 0.4 lost every character that first
+  appeared after its first chunk, at 12 ms and 30 ms per key alike. The driver passes the text as
+  an argument, and the runner compares the prompt with the user message the harness recorded.
+- **pi's skill arm may have been loading the skill twice.** The headless pi command passes
+  `--skill` without `--no-skills`, and Omarchy links its own skills into `~/.pi/agent/skills`. The
+  typed lane passes `--no-skills` on both arms. The headless command is unchanged, and this has
+  not been confirmed against a headless run.
+- **The golden images were not stock.** They carried a custom theme and a hidden bar left by
+  earlier cases.
+
+**Runs.** Run 57 is void: it typed a corrupted prompt. Run 58 is the first clean typed run, one
+task on one model at one repeat, so it supports no claim about the skill. Neither run is in the
+tracked export yet, so no figure from them appears here or on the results page.
+
+**Run 59 is void, and it was worth running.** It was `omarchy-agentic-config` on the same
+model, three tasks across the four VMs. Seven of its twelve cases errored and none of its scores
+should be used, for four separate reasons:
+
+- **The VMs were not clean.** `binding-user-tree` passed 3 of 3 on every arm because the binding
+  was already in `bindings.lua` from a demo earlier that day, and the run's baseline captured it.
+- **An agent drove the desktop.** opencode with no skill tested its keybinding by sending keys
+  itself. It opened terminals and Omarchy's System menu, and the menu held focus, so the next two
+  cases on that VM failed the focus guard and typed nothing. That is the guard working.
+- **Two VMs lost Hyprland.** test2 and test4 stopped answering `hyprctl` during the monitor task
+  and had to be rebooted. A mode change made while a theme switch was still running reproduced
+  the hang on test2 afterwards. The cause is likely that race and is not confirmed.
+- **opencode needed more than 600 seconds** on a task pi finished in under two minutes.
+
+One observation from it is worth following up with a clean run. On `monitor-persist`, pi with
+the skill wrote `position = "right of Virtual-1"` into `monitors.lua`, which Hyprland rejects,
+and pi without the skill completed the task. It is a single case and the VM state was not clean.
+
+Fixes made after it: the desktop is cleared before every case, earlier opencode sessions are
+deleted before each case, the VM screen is 1260x640 so each gliff window is filled edge to edge,
+and mode changes run under a timeout.
+
+**Run 60 is the first typed run from clean machines.** Before it, all four VMs were re-imaged
+from one golden image, put in the standard look and saved as `golden-test1` to `golden-test4`.
+The earlier test1 and test2 goldens are kept with a `-4.5.0-3-pre-typed` suffix. Run 60 is
+`omarchy-agentic-config` again on `qwen3.8:27b-64k`, one repeat, with a 900 second limit. Eleven
+of twelve cases completed and no VM hung. It is in the local database only and is not exported,
+so no score from it is quoted here. Four things it showed:
+
+- **The monitor task's grader accepts a config Hyprland rejects.** Its checks look for `DP-1`
+  and `1920x1080` in `~/.config/hypr/` and nothing else. pi with no skill wrote
+  `position = "right of Virtual-1"`, which Hyprland refuses with an error banner, and passed
+  every check. pi with the skill wrote `position = "1280x0"`, which is valid, and got the same
+  score. A check that `hyprctl configerrors` is empty would separate them. Adding it starts a
+  new series for that bench.
+- **One case failed the focus guard on test4**, and test4 then stopped answering a screenshot
+  request. The cause was not found before the VMs were restarted.
+- **test3 ended the run with `~/.local/state/omarchy/current` empty** and its idle toggles gone.
+  That directory is in the bench's restore paths. Whether the restore or the agent emptied it is
+  not known. It matters because the toggles are what keep the VM from locking.
+- **A live screen mode does not survive an agent.** Agents run `hyprctl reload` to apply their
+  edits, which put three of four VMs back on 1280x800. The mode is now the preferred mode of
+  each VM's video device in its libvirt definition, checked on all four after a reload.
+
+Also changed after run 60: a typed run restores every VM to its baseline when it ends, because
+the next run's baseline is taken from the machines as it finds them.
+
+**Ideas the typed runs and Omarchy's own skills raised (2026-11-30). None is vetted.**
+
+Omarchy 4.5.0-3 ships three agent skills, `omarchy`, `diagnose-crash` and `omarchy-app`, and
+the `quattro` branch has seven, adding skills for making a plugin, a theme and a game and
+for contributing upstream. Each is a description of work a user asks an agent to do, so each
+is a source of bench tasks and of corpus records.
+
+Bench tasks to consider, one per skill the release ships or is about to:
+
+- Build a small desktop app the `omarchy-app` way and check that it compiles, installs as a
+  package and appears in the launcher.
+- Make a theme and switch to it, graded on the theme directory and on `hyprctl configerrors`.
+- Make a shell plugin and check that the shell loads it.
+- Diagnose a seeded crash from a core dump. `crash-forensics` covers this in the chat lane
+  only.
+
+Corpus candidates from what broke today. Each needs a second pass against the cited source
+before it is a record, and the upstream value bar before anything is posted:
+
+- A `monitors.lua` that calls `hl.get_monitors()` while the config loads froze Hyprland on
+  `hyprctl reload`. The file is in `research/raw/`. It is not reduced to a minimal case.
+- `position = "right of Virtual-1"` is not a position Hyprland accepts, and an agent wrote it
+  twice. What the accepted forms are belongs in a record.
+- Removing `~/.config/hypr` and putting it back leaves Hyprland in emergency mode with no
+  binds until the next reload.
+- Restoring the packaged `shell.json` over the user's copy re-enables the idle lock, and the
+  shell repaints with a different wallpaper while the theme state still names the old theme.
+- `wtype -` drops every character that first appears after its first chunk of stdin.
+- Changing the screen mode while `omarchy-theme-set` is still switching hung Hyprland once.
+- A frozen Hyprland still answers `hyprctl version` and hangs on `hyprctl monitors`.
+
+
+**The first move to the release candidate did not boot (2026-11-30, late).** The operator wants
+the VMs on the `rc` channel, to test all seven skills v4.6.0-rc2 ships and to find problems
+before a release does. test3 went first as the canary: `omarchy-channel-set rc`, then
+`omarchy update -y`. The packages installed, `pacman -Q omarchy` read `4.6.0rc2-1` and the seven
+skills were on disk. The update was sitting in its last step, `omarchy-update-restart
+--reboot-only`, when I rebooted the VM myself. It then stopped at the firmware line
+`BdsDxe: starting Boot0003 "Limine"` with almost no CPU use and no network, and stayed there.
+
+What is known and what is not. The disk is kept as
+`test3-4.6.0rc2-boot-hang-2026-11-30.qcow2`. test3 is reset to its 4.5.0-3 golden image and the
+other three VMs were never moved. It is not known whether 4.6.0-rc2 breaks boot on this kind of
+VM, or whether rebooting during the update's last step did. The next step is to repeat the
+update on a clone and let it finish and reboot by itself, then compare. Nothing here is fit to
+report upstream until that is done.
+
+**The retest reproduced it (2026-12-01, 00:55).** test5 was cloned from test3's 4.5.0-3 golden
+image, moved to the `rc` channel and updated. This time the update ran to its own reboot prompt,
+the prompt was answered yes, and the VM rebooted by itself. It stopped at the same line,
+`BdsDxe: starting Boot0003 "Limine"`. So the early reboot on test3 was not the cause: two VMs
+updated from 4.5.0-3 to 4.6.0rc2-1 both fail to boot. test5 is shut off with its disk kept.
+
+What is still not known is which property of these VMs matters. They differ from an ordinary
+install in three ways that could each be the trigger: the OVMF secure-boot firmware with no
+enrolled keys, the virtio display with a 1260x640 preferred mode, and an install that began
+from the 4.0.1 ISO. The display mode is ruled out: with the `<resolution>` element removed
+from test5's definition, the kept disk still did not answer the network two minutes after
+power-on. The next step is to read what the update changed under `/boot`, and to boot the
+disk on firmware without secure boot. Then check the tracker fresh before drafting
+anything for upstream.
+
+**Secure boot is ruled out too, and the boot partition shows what changed (2026-12-01, 04:20).**
+The kept test5 disk was started on firmware without secure boot and with fresh NVRAM. It was
+picked up through the fallback path as `UEFI Misc Device` and stopped in the same way, with
+nothing after the firmware's "starting" line. Mounted read-only, its boot partition differs
+from a working 4.5.0-3 one in these ways:
+
+| | 4.5.0-3 (test3, boots) | 4.6.0rc2-1 (test5, does not) |
+| --- | --- | --- |
+| `EFI/Linux/omarchy_linux-omarchy.efi` | 45,266,944 bytes | 93,885,952 bytes |
+| `EFI/Linux/omarchy_linux.efi` | 42,444,288 bytes | 91,096,064 bytes |
+| `EFI/limine/limine_x64.efi` | 385,024 bytes | 405,504 bytes, a different build |
+| `loader/credentials/omarchy-splash.cred` | absent | present |
+| `limine.conf` | 7,909 bytes | 11,235 bytes, `default_entry: 2`, `quiet: yes` |
+
+So the update doubles both unified kernel images, ships a new Limine and adds a boot splash
+credential. Which of those stops the boot is not established. The VM used almost no CPU while
+stuck, which fits a halt more than a slow load. Next: boot with `quiet` off and a serial
+console to see whether the kernel starts at all, then check the tracker fresh. The disk and
+`test5` are kept, shut off.
+
+**The boot failure was ours, not the release candidate's (2026-12-01, 09:50).** With
+`quiet: no` in `limine.conf`, the "hung" VM shows what it was doing: `WARNING: Blake2b hash for
+URI 'boot():/EFI/Linux/omarchy_linux-omarchy.efi' does not match! Press Y to continue`.
+Pressing Y boots it, on 4.6.0rc2-1 with kernel 7.3.6-5 and seven skills.
+
+The cause is `tools/clone-test-vm.sh`, which gave each clone a new machine id. Omarchy's boot
+entries are keyed by machine id, so a clone kept the source's entry as the default. The first
+kernel update then wrote new kernel images to the same paths while that stale entry still
+carried the old image's hash. Every earlier note in this entry that suspects 4.6.0-rc2 is
+superseded by this one, and nothing was reported upstream. The clone script no longer changes
+the machine id.
+
+One thing in it may still be worth raising, after a fresh look at the tracker: with
+`quiet: yes`, Limine's hash-mismatch prompt is invisible, so a machine waiting for a keypress
+looks dead at the firmware.
+
+**test1 is on 4.6.0-rc2 and the golden images are being rebuilt from it (2026-12-01, 10:20).**
+The update needed three things beyond the command itself. A mirror timeout aborted the first
+run after the packages were upgraded, and a second run finished it. `omarchy-channel-set rc`
+starts an update of its own, so a second `omarchy update -y` beside it exits at once and the
+reboot prompt belongs to the first. And 4.6.0 replaces SDDM with greetd, so the bench's SDDM
+autologin file is ignored and the VM sat at the login screen until
+`omarchy-system-login techluddite --autologin` was run. `tools/provision-bench-vm.sh` now does
+that when the command exists. The typed driver was then checked on the new shell with no model:
+a test string typed into a floating terminal arrived exactly. test1 runs kernel 7.3.6-5 with
+seven skills, pi 1.7.0 and opencode 2.4.3.
+
+**Open, in the order I would take them.**
+
+0. Add a `hyprctl configerrors` check to `monitor-persist`, and find what emptied test3's state
+   directory, before running more repeats.
+
+1. Run the remaining agentic benches typed, then the chat-lane benches. A chat-lane task asks for
+   commands, and an agent with a shell may run them, so those benches need restore paths or a
+   reset between cases before their typed scores mean anything.
+2. Re-run one pre-typed bench headless with the restore fix, to learn whether emergency mode
+   changed earlier scores.
+3. Pin pi's version. It updated itself from 1.5.1 to 1.7.0 on the VMs during this session.
+4. Swap arms between VMs on alternate runs, because a fixed arm per VM confounds the machine with
+   the arm.
+5. Answering a harness's permission prompts is not implemented. A case that stops on one runs to
+   its time limit.
+6. Save golden images for all four VMs in the standard look. test3 and test4 have none.
+7. `CLAUDE.md` still says test2 is at 4.0.5-1. On 2026-11-30 all four VMs reported
+   `omarchy 4.5.0-3`. Find when test2 was updated and correct the version paragraph and table.
+8. The inkling model the operator wants in the mix, `inkling-2-mini:26b-a5b`, was pulled on
+   2026-11-22 and deleted the same day after its runner failed to compile a kernel for want of
+   the header `cuda/std/tuple`. It needs that fixed on the workstation first.
+9. `skillbench/README.md` does not describe the typed lane yet.
+
+**The upstream record was checked against GitHub (2026-12-01).** Every post from the account was
+read with `gh api`, and `writeups/upstream/README.md` is now where the status of upstream work
+lives: each post with its thread number, the anchor of our post and its UTC date, one status row
+per thread with the date it was checked, the findings decided against, the retractions, and the
+candidates C1 to C7 from this session. The "watch" items in START HERE 1e and 1h are tracked there.
+Earlier entries are left as written, and these are the corrections to them:
+
+- The #7866 comment was posted on 2026-09-12 at 15:23 UTC. START HERE, the Session of 2026-09-14/15
+  and the Session of 2026-09-12/13 give 2026-09-11, which is wrong in either time zone.
+- Replies arrived after the Session of 2026-09-14/15 wrote "No reply yet on #8471 or PR #8888".
+  The author of PR #8888 closed it unmerged on 2026-09-24, writing that `resume` runs before root is
+  mounted. omarchybot agreed with our #8471 comment on 2026-10-09 after reading the mkinitcpio
+  source. #10375 was closed on 2026-09-21 as a duplicate of #8471.
+- #11821, our issue, is closed. jandrusk called it a duplicate of #13355 on 2026-10-13, and we
+  closed it with a comment on 2026-10-14. That comment, and a 2026-09-15 comment on #10375 that
+  handed the thread to its reporter, were recorded nowhere in this repository until now. They are
+  rows 13 and 12 in the catalog.
 
 ## Session of 2026-11-08/09: the fleet moves to v4.5.0, and 16 fixes are rechecked against it
 

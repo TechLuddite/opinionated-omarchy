@@ -59,25 +59,85 @@ class VMError(RuntimeError):
     pass
 
 
+def _parse_hosts(raw):
+    """'test4=172.20.20.131,test5=10.0.0.2' -> {'test4': '172.20.20.131', ...}"""
+    out = {}
+    for chunk in (raw or "").split(","):
+        name, _, host = chunk.strip().partition("=")
+        if name and host:
+            out[name.strip()] = host.strip()
+    return out
+
+
+# Per-VM Ollama address, for VMs that do not sit on the workstation's libvirt bridge.
+OLLAMA_HOSTS = _parse_hosts(os.environ.get("SB_VM_OLLAMA_HOSTS", ""))
+# Per-VM model pin for typed runs, as name=model. Same shape as the map above.
+VM_MODELS = _parse_hosts(os.environ.get("SB_VM_MODELS", ""))
+
+
 def _parse_targets(raw):
-    """'test1=192.168.122.177,test2=192.168.122.112' -> [(name, host), ...]"""
+    """'test1=192.168.122.177,test2=192.168.122.112:pi:skill:omarchy' -> [(name, host, agent, variant), ...]
+
+    The optional `:agent:variant` suffix pins an arm to a machine for the typed lane
+    (see VM.run_typed): that VM always runs that harness with that skill variant. The
+    variant may itself contain a colon, so only the first two are separators. A bare
+    `name=host` carries no arm and is what the headless lane has always used.
+    """
     out = []
     for chunk in (raw or "").split(","):
         chunk = chunk.strip()
         if not chunk:
             continue
-        name, _, host = chunk.partition("=")
-        if not host:
-            raise VMError(f"malformed SB_VMS entry {chunk!r}; want name=host")
-        out.append((name.strip(), host.strip()))
+        name, _, rest = chunk.partition("=")
+        if not rest:
+            raise VMError(f"malformed SB_VMS entry {chunk!r}; want name=host[:agent:variant]")
+        host, _, arm = rest.strip().partition(":")
+        agent, _, variant = arm.partition(":")
+        if arm and not (agent and variant):
+            raise VMError(f"malformed SB_VMS entry {chunk!r}; an arm needs both agent and variant")
+        out.append((name.strip(), host.strip(), agent or None, variant or None))
     return out
 
 
+# The terminal the typed lane opens on a VM's desktop. Matched by app id, never by
+# title: pi retitles its window to "π - <user>" and opencode to its session title.
+HARNESS_APP_ID = "sb-harness"
+
+# The harness window's size on the VM's 1260x640 screen. That mode is the picture area of
+# one gliff window in the standard two by two grid on a 2560x1440 monitor, so a VM pixel
+# is a screen pixel and nothing is letterboxed. It is the PREFERRED mode of the VM's video
+# device, set in the libvirt domain (<resolution x='1260' y='640'/>), and not something
+# this module sets. Setting it live was tried first and lasted until the first
+# `hyprctl reload`, which agents run to apply their own edits: in run 60 three of four VMs
+# were back on 1280x800 within one task.
+# An even 40 px of desktop shows on every side below the 26 px bar: the operator wants
+# the harness to take most of the room and the background to stay visible around it.
+HARNESS_W, HARNESS_H = 1180, 534
+# The test VMs' login password, committed in CLAUDE.md on purpose. Used only to unlock.
+VM_PASSWORD = os.environ.get("SB_VM_PASSWORD", "omarchytest")
+
+# What a command needs to reach the VM's graphical session from ssh. None of it is in
+# a login shell's environment, because the session belongs to a different process tree.
+SESSION_ENV = (
+    "export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 "
+    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus; "
+    "export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t \"$XDG_RUNTIME_DIR/hypr\" | head -1); "
+)
+
+
 class VM:
-    def __init__(self, name, host, user=SSH_USER):
+    def __init__(self, name, host, user=SSH_USER, agent=None, variant=None):
         self.name = name
         self.host = host
         self.user = user
+        self.agent = agent              # typed lane only: the harness this VM runs
+        self.variant = variant          # typed lane only: the skill variant it runs
+        # Where THIS VM reaches Ollama. None means the runner's default, the libvirt
+        # bridge address. A VM on another host needs the workstation's LAN address.
+        self.ollama_host = OLLAMA_HOSTS.get(name)
+        # The one model THIS VM runs in a typed run, or None for every model. With it a
+        # suite can give each model its own pair of VMs, one per skill variant.
+        self.model = VM_MODELS.get(name)
 
     def __repr__(self):
         return f"<VM {self.name} {self.host}>"
@@ -204,10 +264,218 @@ class VM:
             f"cat {shlex.quote(posixpath.join(work, 'output.log'))} 2>/dev/null", timeout=60)
         return 124, output, True
 
+    # ------------------------------------------------------------- the typed lane
+
+    async def fetch(self, remote_path, local_path):
+        """Copy one file off the VM, bytes intact. -> True when it arrived non-empty."""
+        argv = ["ssh", *SSH_OPTS, f"{self.user}@{self.host}", f"cat {shlex.quote(remote_path)}"]
+        proc = await asyncio.create_subprocess_exec(
+            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        data, _ = await proc.communicate()
+        if proc.returncode != 0 or not data:
+            return False
+        os.makedirs(os.path.dirname(local_path), exist_ok=True)
+        with open(local_path, "wb") as f:
+            f.write(data)
+        return True
+
+    async def _harness_focused(self):
+        _, out = await self.run(
+            SESSION_ENV + f"hyprctl dispatch 'hl.dsp.focus({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+            ">/dev/null 2>&1; sleep 0.4; hyprctl -j activewindow | jq -r .class", timeout=20)
+        return out.strip().splitlines()[-1:] == [HARNESS_APP_ID]
+
+    async def close_harness(self):
+        await self.run(
+            SESSION_ENV + f"hyprctl dispatch 'hl.dsp.window.close({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+            ">/dev/null 2>&1; true", timeout=20)
+
+    async def clear_desktop(self):
+        """Dismiss any open menu and close every window, the last harness included.
+
+        A case inherits whatever the previous agent left on screen, and agents leave
+        things. In run 59 one tested its new keybinding by sending keys itself, which
+        opened terminals and left Omarchy's System menu (Lock, Suspend, Reboot,
+        Shutdown) holding focus, so the next two cases on that VM could not be typed.
+        The menu is hidden through the shell's own IPC first: it is a layer, not a
+        window, it takes the keyboard while it is up, and an Escape key did not close it.
+        """
+        # Unlock first. A locked session takes every keystroke, and Omarchy's lock has no
+        # unlock call, so the only way in is the password, typed. A VM locks while it
+        # waits its turn whenever a seed or an agent has re-enabled the idle lock: the
+        # idle-lock bench's seed restores the stock shell.json, which does exactly that.
+        # The password is the test VMs' published one and guards nothing.
+        await self.run(
+            SESSION_ENV + "if timeout 8 omarchy-hyprland-session-locked; then "
+            f"wtype -k Return; sleep 1; wtype -d 40 {shlex.quote(VM_PASSWORD)}; sleep 0.3; "
+            "wtype -k Return; sleep 3; fi; true", timeout=40)
+        # Keep the screen on. A seed, a restore or an agent can put the idle timers back,
+        # and a VM that blanks, locks or starts its screensaver shows nothing to a
+        # watcher. So every case re-asserts stay-awake, wakes the display and makes sure
+        # the screensaver is marked off, whatever the last case left behind.
+        await self.run(
+            # `omarchy-shell idle disable` is the call that counts. omarchy-toggle-idle only
+            # touches a state file the shell watches, and after a restore has replaced
+            # ~/.local/state/omarchy the shell no longer sees it: test4 locked on its idle
+            # timer on 2026-12-01 with the file present and the shell reporting
+            # stayAwake=false.
+            SESSION_ENV + "omarchy-toggle-idle stay-awake >/dev/null 2>&1; "
+            "omarchy-shell -q idle disable >/dev/null 2>&1; "
+            "[ -e ~/.local/state/omarchy/toggles/screensaver-off ] || "
+            "omarchy-toggle-screensaver >/dev/null 2>&1; "
+            "timeout 8 hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })' >/dev/null 2>&1; true",
+            timeout=40)
+        await self.run(
+            # Notifications too: 4.6 raises "Switch to Google Chrome?" at every login,
+            # and it sits over the top right corner of the harness window.
+            SESSION_ENV + "omarchy-shell -q shell hide omarchy.menu; "
+            "omarchy-shell -q notifications dismissAll; wtype -k Escape; sleep 0.3; "
+            "for a in $(hyprctl -j clients | jq -r '.[].address'); do "
+            "hyprctl dispatch \"hl.dsp.window.close({ window = \\\"address:$a\\\" })\" "
+            ">/dev/null 2>&1; done; sleep 1; true", timeout=40)
+
+    async def run_typed(self, window, launch, prompt, done_probe, timeout,
+                        startup=10, poll=4):
+        """Run one case the way a person would. -> timed_out.
+
+        Opens the harness's own interactive TUI in a floating terminal on the VM's
+        desktop, TYPES the prompt into it as keystrokes, presses Return, and waits for
+        the harness's session record to say the turn is over. Nothing is passed on a
+        command line and nothing runs headless, so the agent meets what a user meets:
+        its real startup, its real permission model, its real working directory.
+
+        `launch` is the shell command that starts the TUI. `done_probe` is a shell
+        command that exits 0 once the session record shows the agent idle. Both are the
+        caller's, because they are the only harness-specific parts.
+
+        Everything happens inside the guest over ssh (wtype, hyprctl, grim), for the
+        reason the module docstring gives for never touching libvirt.
+
+        The focus guard runs before the text and again before Return. Keystrokes go to
+        whatever holds focus, and a prompt typed into the wrong window is a case that
+        silently never ran. A failed guard raises, which records an error and not a
+        zero score.
+
+        The window is left open, and the next call closes it before opening its own.
+        A screenshot is written to <work>/final.png either way.
+        """
+        work = posixpath.join(REMOTE_ROOT, window)
+        await self.clear_desktop()
+        await self.put(posixpath.join(work, "harness.sh"),
+                       "#!/usr/bin/env bash\n" + launch + "\n", mode="755")
+        cls = f'class:^{HARNESS_APP_ID}$'
+        rc, out = await self.run(
+            SESSION_ENV +
+            f"setsid -f foot --app-id {HARNESS_APP_ID} -T {shlex.quote(window)} "
+            f"-o font=monospace:size=12 --window-size-pixels={HARNESS_W}x{HARNESS_H} "
+            f"bash -l {shlex.quote(posixpath.join(work, 'harness.sh'))} >/dev/null 2>&1; "
+            "sleep 2; "
+            f"hyprctl dispatch 'hl.dsp.window.float({{ action = \"on\", window = \"{cls}\" }})' >/dev/null; "
+            f"hyprctl dispatch 'hl.dsp.window.resize({{ x = {HARNESS_W}, y = {HARNESS_H}, window = \"{cls}\" }})' >/dev/null; "
+            f"hyprctl dispatch 'hl.dsp.window.center({{ window = \"{cls}\" }})' >/dev/null",
+            timeout=40)
+        if rc != 0:
+            raise VMError(f"{self.name}: could not open the harness terminal: {out.strip()[:200]}")
+        await asyncio.sleep(startup)
+
+        if not await self._harness_focused():
+            # Once more after a pause, then give up with what was on screen, because
+            # "not focused" alone does not say what took the keyboard.
+            await asyncio.sleep(5)
+            if not await self._harness_focused():
+                _, seen = await self.run(
+                    SESSION_ENV + "timeout 5 hyprctl -j activewindow | jq -c '[.class,.title]'; "
+                    "timeout 5 hyprctl -j layers | jq -r '.[].levels[][]?.namespace' | tr '\n' ' '; "
+                    "timeout 5 hyprctl -j clients | jq -c '[.[]|.class]'", timeout=30)
+                raise VMError(f"{self.name}: the harness terminal is not focused; nothing was "
+                              f"typed. On screen: {' '.join(seen.split())[:200]}")
+        # One line: Return submits, so a newline inside the prompt would send half of it.
+        # The text goes to the VM as a FILE and reaches wtype as one argument. `wtype -`
+        # (stdin) is not usable: wtype 0.4 builds its keymap from the first chunk it
+        # reads, so every character that first appears later is silently dropped. A
+        # 260-character prompt arrived as "esole it. he lie configuration" for "Resolve
+        # it. The live configuration", at 12 ms and at 30 ms per key alike.
+        typed_path = posixpath.join(work, "typed.txt")
+        await self.put(typed_path, " ".join(prompt.split()))
+        rc, out = await self.run(
+            SESSION_ENV + f'wtype -d 12 -- "$(cat {shlex.quote(typed_path)})"', timeout=120)
+        if rc != 0:
+            raise VMError(f"{self.name}: wtype failed: {out.strip()[:200]}")
+        if not await self._harness_focused():
+            raise VMError(f"{self.name}: focus left the harness terminal before Return")
+        await self.run(SESSION_ENV + "wtype -k Return", timeout=20)
+
+        deadline = asyncio.get_event_loop().time() + timeout
+        timed_out = True
+        polls = 0
+        while asyncio.get_event_loop().time() < deadline:
+            await asyncio.sleep(poll)
+            code, _ = await self.run(done_probe, timeout=60)
+            if code == 0:
+                timed_out = False
+                break
+            polls += 1
+            # About every half minute, make sure there is still a desktop. An agent that
+            # freezes Hyprland would otherwise hold its VM until the time limit.
+            if polls % 8 == 0 and not await self.compositor_ok():
+                raise VMError(f"{self.name}: Hyprland stopped answering during the case")
+        await self.run(SESSION_ENV + f"timeout 15 grim {shlex.quote(posixpath.join(work, 'final.png'))}",
+                       timeout=30)
+        if timed_out:
+            await self.halt_harness()
+        return timed_out
+
+    async def halt_harness(self):
+        """Stop a harness that ran out of time, and leave its window on screen.
+
+        The window stays open between turns so a watcher sees the last case. A harness
+        that hit the time limit has not finished its turn, though: in run 89 a pi
+        session on test2 kept calling tools for minutes after its case was recorded as
+        a timeout, and shared the model's one slot with the next case on test1. Escape
+        aborts the turn in pi and in opencode, which also closes the request to the
+        model. SIGSTOP on everything in the terminal's session is the backstop, so
+        nothing in it can start another request.
+        """
+        await self.run(
+            SESSION_ENV + f"hyprctl dispatch 'hl.dsp.focus({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+            ">/dev/null 2>&1; sleep 0.3; wtype -k Escape; sleep 2; "
+            f"fp=$(timeout 5 hyprctl -j clients | jq -r '.[]|select(.class==\"{HARNESS_APP_ID}\")|.pid' | head -1); "
+            "[ -n \"$fp\" ] && for s in $(pgrep -P \"$fp\"); do pkill -STOP -s \"$s\"; done; true",
+            timeout=40)
+
     # ------------------------------------------------------------- isolation
 
     def _baseline_tar(self):
-        return posixpath.join(REMOTE_ROOT, "baseline.tar")
+        # Under the home directory, not REMOTE_ROOT: /tmp is tmpfs, and recover() has to
+        # restore from this file after it reboots the VM.
+        return f"/home/{self.user}/.cache/skillbench/baseline.tar"
+
+    async def compositor_ok(self):
+        """True when Hyprland answers. A frozen compositor still accepts ssh."""
+        # `monitors`, not `version`: a frozen Hyprland still answers `version`, and in
+        # run 63 that let a frozen test2 pass this check.
+        rc, out = await self.run(
+            SESSION_ENV + "timeout 8 hyprctl -j monitors >/dev/null 2>&1", timeout=25)
+        return rc == 0
+
+    async def recover(self, paths):
+        """Bring back a VM whose compositor has frozen: restore its files, reboot, wait.
+
+        An agent can write a config that freezes Hyprland on reload. In typed run 61 a
+        monitors.lua that called hl.get_monitors() while loading did it, and the VM then
+        failed every later case. File operations still work over ssh, so the restore
+        paths go back to the baseline FIRST. Rebooting into the agent's config would
+        freeze the next session at login.
+        """
+        await self.restore(paths)
+        await self.run("sudo systemctl reboot", timeout=20)
+        await asyncio.sleep(20)
+        for _ in range(40):
+            if await self.ready() and await self.compositor_ok():
+                await asyncio.sleep(8)          # the shell and bar come up after the compositor
+                return
+            await asyncio.sleep(4)
+        raise VMError(f"{self.name}: the compositor did not come back after a reboot")
 
     async def snapshot(self, paths):
         """Tar the declared paths once, as the state every case starts from."""
@@ -215,7 +483,8 @@ class VM:
             return
         listed = " ".join(shlex.quote(p) for p in paths)
         await self.check(
-            f"mkdir -p {shlex.quote(REMOTE_ROOT)} && cd $HOME && "
+            f"mkdir -p {shlex.quote(REMOTE_ROOT)} "
+            f"{shlex.quote(posixpath.dirname(self._baseline_tar()))} && cd $HOME && "
             # --ignore-failed-read: a bench may legitimately declare a path that does
             # not exist yet, and "the agent must create it" is a real assertion.
             f"tar --ignore-failed-read -cf {shlex.quote(self._baseline_tar())} {listed} 2>/dev/null || true",
@@ -226,10 +495,25 @@ class VM:
         if not paths:
             return
         removals = " ".join(shlex.quote(p) for p in paths)
+        # The baseline must be there BEFORE anything is removed. It lives under /tmp,
+        # which is tmpfs, so a VM that rebooted mid-run has none. The old form removed
+        # the paths and then ignored tar's failure, which would have deleted
+        # ~/.config/hypr and the rest on every later case and restored nothing.
+        tar = shlex.quote(self._baseline_tar())
         await self.check(
-            f"cd $HOME && rm -rf {removals} && "
-            f"tar -xf {shlex.quote(self._baseline_tar())} -C $HOME 2>/dev/null || true",
+            f"test -s {tar} || {{ echo 'no baseline at {self._baseline_tar()}: was the VM rebooted?'; exit 3; }}; "
+            # rm can lose a race with the Omarchy shell, which writes its state directory
+            # while it runs: "rm: cannot remove '.local/state/omarchy': Directory not
+            # empty" failed a case in run 61. The old form hid that error.
+            f"cd $HOME && for i in 1 2 3; do rm -rf {removals} 2>/dev/null && break; sleep 1; done; "
+            f"rm -rf {removals} && tar -xf {tar} -C $HOME",
             timeout=180)
+        # Removing ~/.config/hypr, even for the instant before tar puts it back, makes
+        # Hyprland reload a config that is not there. It then sits in "emergency mode"
+        # with no binds registered and a red banner across the screen until something
+        # reloads it again. Nobody saw this while cases ran headless. The agent's
+        # machine was in that state for every case that restored .config/hypr.
+        await self.run(SESSION_ENV + "timeout 10 hyprctl reload >/dev/null 2>&1; true", timeout=30)
 
     # ------------------------------------------------------------- skills
 
@@ -254,7 +538,8 @@ class Pool:
 
     def __init__(self, targets=None):
         raw = os.environ.get("SB_VMS", "")
-        self.vms = [VM(n, h) for n, h in _parse_targets(targets if targets is not None else raw)]
+        self.vms = [VM(n, h, agent=a, variant=v)
+                    for n, h, a, v in _parse_targets(targets if targets is not None else raw)]
         self._free = None
         # VMs a case left unreachable. Held out of rotation rather than handed to the next
         # case, and reported so a run that lost machines says so instead of looking like a
