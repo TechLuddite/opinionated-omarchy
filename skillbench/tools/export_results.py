@@ -146,6 +146,12 @@ def write_jsonl(path, records):
     return len(records)
 
 
+# Benches that test the setup and measure nothing. Their runs stay in the database and
+# never reach the export, which is public.
+SETUP_BENCHES = ("preflight-canary",)
+SETUP_MARKS = ",".join("?" * len(SETUP_BENCHES))
+
+
 def main():
     if not DB.exists():
         raise SystemExit(f"no results database at {DB}")
@@ -171,7 +177,10 @@ def main():
                  AS n_post,
                (SELECT count(*) FROM grade g WHERE g.case_id=c.id AND g.grader='post'
                  AND g.passed=1) AS n_post_passed
-        FROM case_result c ORDER BY c.id""").fetchall()
+        FROM case_result c
+        WHERE c.run_id NOT IN (SELECT r.id FROM bench_run r JOIN bench b ON b.id = r.bench_id
+                               WHERE b.name IN (%s))
+        ORDER BY c.id""" % SETUP_MARKS, SETUP_BENCHES).fetchall()
 
     by_run, case_rows = {}, []
     for r in cases:
@@ -196,7 +205,8 @@ def main():
     runs, seen_spec = [], {}
     for r in c.execute("""
             SELECT r.*, b.name AS bench FROM bench_run r
-            JOIN bench b ON b.id = r.bench_id ORDER BY r.id"""):
+            JOIN bench b ON b.id = r.bench_id
+            WHERE b.name NOT IN (%s) ORDER BY r.id""" % SETUP_MARKS, SETUP_BENCHES):
         bucket = by_run.get(r["id"], [])
         by_mv, by_mvt = {}, {}
         for cr in bucket:
