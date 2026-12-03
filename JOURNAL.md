@@ -136,6 +136,202 @@ Last updated: 2026-12-03
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
 
+## Session of 2026-12-03: one model per VM, a faster llama.cpp, test3 on nexus2, and a pre-run check
+
+**Pick up here: the next session starts the first runs of the new layout.** No bench run was made
+in this session. The state it left:
+
+- Each VM has one model and runs every case twice, without skills and with the release's own
+  skills. test1 is Inkling 2 Mini UD-Q4_K_XL, test2 is Inkling 2 Mini GSQ-RCO-IQ3_S, test3 is
+  Qwen3.8 27B UD-Q4_K_XL and test4 is qwen3-coder 30B. The table is under "The new layout" below
+  and in `CLAUDE.md` under "The typed lane".
+- All four VMs are on `4.6.0rc3-1` with kernel `7.3.6-11-omarchy`. Their golden images were saved
+  with the standard desktops. test3 runs on nexus2 and test4 on nexus1.
+- Both test suites pass, `check` passes, and a canary passed on each of the four models
+  (runs 129 to 132).
+- `llama-qwen3coder-bench.service` is the unit left running.
+
+**To run a suite**, repeat this for each of the four models. A run is one model, because the card
+holds one and nothing in the bench switches servers:
+
+```sh
+systemctl --user start <unit>            # the unit column of the layout table. It stops the others
+tools/bench-preflight.py check --fix --model <alias> --shots <dir>   # then look at <dir>/sheet.jpg
+tools/bench-preflight.py canary
+# start the run from the UI or POST /api/runs with that one alias in "models",
+# "variants": ["none"] and "params": {"input": "typed"}. The variants come from SB_VMS.
+tools/bench-preflight.py watch           # under the Monitor tool, and act on what it prints
+```
+
+Reset the four VMs to their golden images before a run that will be cited. test1 and test2 reset
+with `tools/golden-test-vm.sh reset N`, one VM per call. test3 and test4 reset by hand on nexus2
+and nexus1 with `cp --reflink=always`. Run `omarchy-agentic-published-wrong` last. The first runs
+are a new series for every model: the VMs, the llama.cpp build, the weights and the layout all
+changed. What is not yet known is how `watch` behaves on a full run, since it has only seen
+canaries, and whether Qwen3.8 27B and qwen3-coder stay on the GPU with about 1 GiB of the card
+free.
+
+The workstation still has an Inkling IQ4_NL unit, `llama-inkling-bench.service`, on b12864 with a
+96K window under the alias `inkling-2-mini-96k-low`. No VM uses it.
+
+**No new release candidate shipped.** Upstream's latest tag was still `v4.6.0-rc3`, published
+2026-12-02. The `rc` channel had changed 12 packages under that version, the kernel
+(`7.3.6-10` to `7.3.6-11`) and `omarchy-local-ai` (0.20.3 to 0.22.0) among them. Each VM was reset
+to its golden image, updated with `omarchy update -y`, rebooted and saved. Every update exited 0.
+The kernel step printed "Run omarchy-system reboot when ready" and no `gum` prompt appeared, so the
+restart hang recorded in `CLAUDE.md` did not occur on this release. The images from before the
+update are kept as `golden-testN-4.6.0rc3-1.qcow2`. Runs from here on are a new series from runs
+119 to 122.
+
+**The golden image of test4 on nexus1 was test1's.** A reset from it brought test4 up with
+test1's hostname and ssh host keys. The 2026-12-02 rebuild had copied test1's image to nexus1,
+renamed the running VM and never saved it again. The hostname and keys were restored and the image
+saved properly. `golden-test4-4.6.0rc3-1.qcow2` on nexus1 is the mislabeled copy. The seed failure
+on test4 in run 121 (item 8 of the entry below) predates this and its cause is still not known.
+
+**test3 runs on nexus2.** nexus2 has the same Ryzen 7 2700 as nexus1, so the two qwen3-coder arms
+now run on matching CPUs and the two Inkling arms stay on the workstation. The workstation went
+from about 8 GiB available to 19 GiB with a model loaded. `libvirt`, `qemu-base` and `edk2-ovmf`
+were installed on nexus2, the pool is `/srv/vms`, and the domain is a copy of test4's definition
+with a macvtap interface on `enp3s0`, because nexus2 has no LAN bridge. The VM kept its MAC address
+and host keys and took the DHCP lease `172.20.20.7`, which nothing reserves. The workstation's
+`ufw` allows that address to ports 8081 and 11434. The details are in `CLAUDE.md` under "The typed
+lane".
+
+**Omarchy's local AI engine, and what it offers the workstation.** `omarchy-local-ai` 0.22.0 runs
+models in rootless Podman containers from a catalog of recipes. Its recipe for Inkling 2 Mini on a
+24 GB CUDA card pins llama.cpp b12864, a q8_0 KV cache, `--ubatch-size 1024` and the DFlash2
+drafter. The workstation's build is b12651. b12864 was built in a scratch directory and both builds
+were run on the 3090 with the bench's own GGUF, `Inkling-2-Mini-IQ4_NL.gguf`, at the bench's
+sampling settings. One run per row, 512 tokens out:
+
+| Build and flags | Decode, short prompt | Decode after a 38.6K prompt | Prefill, 38.6K prompt | Model VRAM |
+| --- | --- | --- | --- | --- |
+| b12651, the unit's flags, 56K | 58 tok/s | 49 tok/s | 485 tok/s | 20.3 GiB |
+| b12651, q8_0 KV cache, 56K | 57 | 48 | 479 | 19.3 GiB |
+| b12864, the unit's flags, 56K | 78 | 68 | 986 | 18.8 GiB |
+| b12864, q8_0 KV cache, `-ub 1024`, 56K | 76 | 65 | 1494 | 18.7 GiB |
+| the same at 96K | 76 | 66 | 1492 | 19.8 GiB |
+| the same at 131K | 76 | 66 | 1497 | 20.7 GiB |
+| b12864, 56K, with the DFlash2 drafter | 76 | 47 | 1492 | 20.8 GiB |
+
+What that supports:
+
+- The newer build is the gain. Decode rose by about a third and the long prompt was read two to
+  three times faster. On b12651 the drafter does not load (`wrong number of tensors; expected 82,
+  got 81`) and `-ub 1024` fails to allocate its compute buffers, so the rebuild is required.
+- The drafter is not worth its 2.1 GiB here. It reached 113 tok/s on a code edit and fell to
+  47 tok/s after the long prompt, which is the case an agent session is in. It accepted 256 of
+  1,777 drafted tokens on that prompt.
+- 131K of context fits with about 1.5 GiB of the card spare beside the desktop, which uses 2.3 GiB.
+- qwen3-coder is unchanged between the builds: 149 tok/s on a short prompt and 58 after a long one.
+- The engine can also pair a VM with the workstation as a gateway, which would let the VMs use
+  Omarchy's own `omarchy-local` provider in pi. It needs an HTTPS name on the workstation. The
+  operator chose to skip it for now.
+
+**What was adopted.** The operator left the choice open and asked for the best fit.
+`~/Projects/llama.cpp` was rebuilt at b12864, with the b12651 binaries kept in `build/bin-b12651`.
+`llama-inkling-bench.service` now passes `-c 98304 -ub 1024 -fa on` with a q8_0 KV cache, under the
+alias `inkling-2-mini-96k-low`. The window is 96K because size costs no speed in the table above and
+2 of the 208 typed Inkling cases at 56K ended on a context error, at 57,946 and 66,936 tokens. 131K
+was left alone because it leaves about 1 GiB of the card free beside the desktop. The card showed
+22.4 GiB in use with Inkling loaded and 23.6 GiB with qwen3-coder. qwen3-coder's unit is unchanged,
+but it runs the same binary, so it is on b12864 too. No qwen3-coder case has ended on a context
+error. Canary runs 127 and 128 passed on the new build, about 30 seconds per case.
+
+**The new layout.** The operator then chose one model per VM, with each VM running both `none` and
+`stock`, and four models taken from Omarchy's recipes where they exist. Only three text recipes in
+the catalog have weights that fit a 24 GB card, so the fourth is qwen3-coder as it ran before:
+
+| VM | Model | Window | Card in use when loaded | Canary run |
+| --- | --- | --- | --- | --- |
+| test1 | Inkling 2 Mini UD-Q4_K_XL | 96K | 22.4 GiB | 129 |
+| test2 | Inkling 2 Mini GSQ-RCO-IQ3_S | 131K | 18.5 GiB | 131 |
+| test3 | Qwen3.8 27B UD-Q4_K_XL | 96K | 23.0 GiB | 130 |
+| test4 | qwen3-coder 30B | 56K | 23.6 GiB | 132 |
+
+The card figures include about 2.5 GiB for the desktop. Each recipe model uses the recipe's file,
+which matches the sha256 in the catalog's `weights.lock.json`, and the recipe's sampling and KV
+cache. The drafter and the vision projector are left out, and the Inkling units keep the bench's
+low reasoning effort. Qwen3.8 27B decoded 41 tok/s on a 500 token answer under llama.cpp. `SB_VMS`
+accepts `none|stock` for a VM, the runner runs each case once per variant and alternates which goes
+first, and a test covers the parsing. Each canary ran both variants on its VM and passed 2 of 2
+checks on each. The IQ4_NL Inkling unit and its 96K alias remain and no VM uses them. A run is now
+one model, because the card holds one and nothing in the bench switches servers.
+
+**Labels for a viewer.** The operator streams the four VM windows, and each window's tab bar now
+carries a text label naming the VM, the model, the quant and the window. The labels are four text
+sources named `VM Label test1` to `VM Label test4` in the OBS scene on the operator's laptop, placed
+in the empty part of each tab bar so they cover none of the VM picture. They are static text and
+fixed to the picture, so they need editing when the layout changes, and they line up only while the
+workstation shows the VM grid. The scene file from before is kept beside it with the suffix
+`.pre-vm-labels-20261203`. The workstation's OBS has the same four labels in its `Screen Cap` scene,
+and their placement there was not checked.
+
+**Other models.** The engine's catalog holds five other text models. Qwen3.8 27B is the only one
+that fits a 24 GB card, and Omarchy's own blind-judged run puts it at 8.0 of 10 against Inkling's
+8.5. Qwen3.8 Flash Next and Hy4 flash need about 90 GiB, and the catalog marks Nemotron 3.5 Bolt and
+Qwen3.6 35B-A3B as no longer offered. The bench's own data agrees on Qwen3.8 27B: in typed runs 57
+to 64 it passed 100 of 106 checks under pi. It left the layout on 2026-12-01 with no recorded
+failure of the model. The models that scored the floor in the headless opencode scan (runs 52, 53
+and 55) mostly did so on the 600 second limit: muse-glimmer on 15 of 18 cases, granite4.2 on 16 and
+gemma4 26B on 7. Those are untested under pi with the stall rule, so the scan is not evidence
+against them. `gemma4:26b-243k` no longer loads at all: Ollama fails with a CUDA out of memory
+error at that context.
+
+**The pre-run check.** The operator has been finding faults on screen in the middle of runs, and
+asked for a tool that finds them first. `tools/bench-preflight.py` has five commands:
+
+- `check` makes about 130 checks on the bench app, the container, the model server, the viewer
+  windows and each VM. `--fix` repairs what it can, and `--shots` saves the four screens as one
+  image to look at.
+- `canary` runs one trivial typed case per VM of the loaded model through the real runner. It
+  takes about a minute and fails only on a setup error.
+- `watch` prints one line per event during a run and exits when the run ends. `status` prints one
+  snapshot, and `stop` asks the runner to stop.
+
+What it found on its first day, each of which the operator had seen or would have:
+
+- test3 had `bench-mirror.service` enabled, so the mirror terminal filled its desktop.
+- test4 had test1's theme and wallpaper.
+- Every VM shows four notifications after each login.
+- `tools/gliff-keepalive.sh` only ever handled the first viewer window in its list. The `ssh`
+  inside its `while read` loop consumed the rest of the list. Both calls now pass `-n`. This is
+  the likely reason viewers stayed disconnected after reboots.
+- The viewer I opened for test3 after the move died with the shell that started it. The tool
+  starts viewers in their own session.
+
+It was tested three ways. Unit tests cover the decisions (`python3 -m unittest discover -s
+tools/tests`, 11 tests). Nine faults were injected on live VMs and windows, and `check` reported
+each: a tmpfs over the stock skills, the mirror terminal, a stray window,
+idle timers switched on, a locked session, a closed viewer, a viewer on another workspace, a
+misshapen grid and a leftover folder. Two of the nine were not repaired by `--fix`: the keepalive
+service had already switched the idle timers off, and a leftover folder is reported and left alone. And the model server
+was stopped during a canary case, run 125: `watch` reported it five seconds later and the canary failed that
+VM with pi's connection error.
+
+The canary runs are 123 to 126, on the new `preflight-canary` bench, and `export_results.py` now
+leaves that bench out of the export. In run 123 both qwen3-coder cases wrote the file, passed both
+checks and then repeated one tool call until the loop rule ended them at about 60 seconds. That is
+the first time the loop rule ran through the container, which was item 7 of the entry below. The
+prompt ended in "Then stop." and one of the two repeated calls was `exit`. With that sentence
+removed, runs 124 and 126 finished in about 30 seconds per case on both models.
+
+The golden images were saved again after the desktop fixes, from VMs that had been reset first, so
+no image carries a canary session.
+
+**Outstanding.**
+
+1. Start the first runs of the new layout, one run per model, after `check --fix` and `canary`.
+   Qwen3.8 27B and qwen3-coder leave about 1 GiB of the card free, so watch for a spill to CPU.
+2. Run `check --fix` and `canary` before every typed run, and `watch` during it. Add a check each
+   time something is found by eye.
+3. Nothing reserves the DHCP leases of test3 and test4. A changed lease fails `check` at `ssh`.
+4. `tools/golden-test-vm.sh` does not reach nexus1 or nexus2. Save and reset there by hand.
+5. The four login notifications return at every boot. `check` dismisses them. What raises them was
+   not looked for.
+6. Everything listed as outstanding in the entry below still stands, except item 7.
+
 ## Session of 2026-12-02: the six other stock skills get a bench, and the no-skills arm goes blind
 
 **Pick up here.** `omarchy-agentic-stock-skills` has twelve tasks, two for each skill Omarchy

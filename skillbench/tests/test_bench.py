@@ -698,6 +698,17 @@ def test_sb_vms_entry_can_pin_an_arm_and_a_bare_entry_still_parses():
         vm.Pool("d=1.1.1.1:pi")             # an agent with no variant is not an arm
 
 
+def test_a_vm_can_carry_several_variants():
+    from app import vm
+    pool = vm.Pool("a=1.2.3.4:pi:none|stock, b=5.6.7.8:pi:skill:omarchy+x|none, c=9.9.9.9:pi:none")
+    assert [v.variants for v in pool.vms] == [["none", "stock"], ["skill:omarchy+x", "none"], ["none"]]
+    assert [v.variant for v in pool.vms] == ["none", "skill:omarchy+x", "none"]
+    assert vm.Pool("z=1.1.1.1").vms[0].variants == []
+    for bad in ("d=1.1.1.1:pi:none|", "d=1.1.1.1:pi:none|none"):
+        with pytest.raises(vm.VMError):
+            vm.Pool(bad)
+
+
 def test_typed_transcript_from_pi_gives_what_was_said_typed_and_spent():
     from app import runner
     import json

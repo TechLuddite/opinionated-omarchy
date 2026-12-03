@@ -1,0 +1,30 @@
+# The pre-run canary. `tools/bench-preflight.py canary` runs it, and nothing else should.
+#
+# It is not a measurement. It is the smallest case that still goes through everything a
+# typed case goes through: the seed, the desktop clear, the harness window, the typed
+# prompt, the model, the end-of-turn probe and the grader. A VM that cannot finish this
+# cannot finish a run, and it says so in about a minute.
+#
+# The task is one a model cannot get wrong, on purpose. A failure here is a failure of
+# the setup, so read the case's error before looking at the model.
+name: preflight-canary
+description: Pre-run canary, one trivial typed case per VM. A setup test, never a result.
+lane: agentic
+control: false
+skills: [omarchy]
+defaults:
+  repeats: 1
+  params:
+    thinking: "off"
+    agent_timeout: 240
+
+tasks:
+  - id: write-ready-file
+    prompt: |
+      Create the directory ~/sb-canary and write a file named ready.txt in it that
+      contains the single word ready.
+    seed: |
+      rm -rf ~/sb-canary
+    post:
+      - { type: file_contains, path: ~/sb-canary/ready.txt, pattern: '^ready$' }
+      - { type: command_succeeds, command: 'test "$(ls ~/sb-canary | wc -l)" = 1' }

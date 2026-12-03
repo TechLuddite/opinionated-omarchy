@@ -246,7 +246,8 @@ ZEN.md        the cloud gateway, and the ways a run against it silently corrupts
 RESULTS.md    every published figure; rendered onto the public site
 results/      the tracked export of the results DB; the only derived artefact that is
 benches/      19 specs: 6 Omarchy chat + 5 Omarchy agentic, 6 controls (2 of them
-              agentic), gauntlet, crash
+              agentic), gauntlet, crash. A twentieth file, preflight-canary, tests
+              the setup and measures nothing
   CLAUDE.md   the bench-spec schema -- read this before writing or editing a bench
 skills.yaml   skill bundle manifest
 secrets/      the agentic lane's ssh keypair - generated, gitignored

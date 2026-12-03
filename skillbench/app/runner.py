@@ -643,9 +643,10 @@ def _parse_typed_transcript(agent, raw):
     return "\n\n".join(said), tin or None, tout or None, " ".join(asked), failure
 
 
-async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill_files, params):
+async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill_files, params,
+                          variant=None):
     """One case on one VM: reset, seed, type the prompt into the harness, grade."""
-    agent, variant = machine.agent, machine.variant
+    agent, variant = machine.agent, variant or machine.variant
     label = f"{model}@{agent}"
     window = f"{task['id']}-{repeat_idx}"
     work = f"{vm.REMOTE_ROOT}/{window}"
@@ -776,10 +777,10 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
             raise RunError(f"VM {machine.name} ({machine.host}) is not reachable over ssh")
         if restore_paths:
             await machine.snapshot(restore_paths)
-    files = {m.variant: spec.skill_files_for(m.variant)[0] for m in machines}
+    files = {v: spec.skill_files_for(v)[0] for m in machines for v in m.variants}
 
     for model in models:
-        for task in bench["tasks"]:
+        for t_idx, task in enumerate(bench["tasks"]):
             if task["id"] in TYPED_SKIP_TASKS:
                 continue
             for idx in range(repeats):
@@ -788,10 +789,17 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
                         return
                     if machine.model and machine.model != model:
                         continue                        # this VM is pinned to another model
-                    if (task["id"], f"{model}@{machine.agent}", machine.variant, idx) in done:
-                        continue
-                    await _one_typed_case(machine, run_id, bench, task, model, idx,
-                                          files[machine.variant], params)
+                    # A VM that carries several variants runs them back to back, and which
+                    # one goes first alternates by task and repeat. A fixed order would put
+                    # one variant on the warmer prompt cache every time.
+                    order = machine.variants[::-1] if (t_idx + idx) % 2 else machine.variants
+                    for variant in order:
+                        if run_id in _stopping:
+                            return
+                        if (task["id"], f"{model}@{machine.agent}", variant, idx) in done:
+                            continue
+                        await _one_typed_case(machine, run_id, bench, task, model, idx,
+                                              files[variant], params, variant=variant)
 
     # Put every VM back to the baseline when the run ends. The next run takes its own
     # baseline from the machines as it finds them, so whatever the last case of this run
@@ -906,7 +914,7 @@ def launch(bench_name, models, variants, repeats, params=None):
     if typed:
         # The arms come from the VMs, not from the caller: a variant no VM carries
         # would be a column of the matrix that can never be filled.
-        variants = sorted({m.variant for m in _typed_pool()})
+        variants = sorted({v for m in _typed_pool() for v in m.variants})
 
     if len(variants) < 1:
         raise RunError("pick at least one variant")

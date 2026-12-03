@@ -82,6 +82,10 @@ def _parse_targets(raw):
     (see VM.run_typed): that VM always runs that harness with that skill variant. The
     variant may itself contain a colon, so only the first two are separators. A bare
     `name=host` carries no arm and is what the headless lane has always used.
+
+    A VM may carry several variants, written `none|stock`. It then runs every case
+    once per variant, which is the layout with one model per VM. The fourth item of
+    each tuple is that list joined as written, and VM.variants splits it.
     """
     out = []
     for chunk in (raw or "").split(","):
@@ -93,7 +97,7 @@ def _parse_targets(raw):
             raise VMError(f"malformed SB_VMS entry {chunk!r}; want name=host[:agent:variant]")
         host, _, arm = rest.strip().partition(":")
         agent, _, variant = arm.partition(":")
-        if arm and not (agent and variant):
+        if arm and not (agent and variant and all(v.strip() for v in variant.split("|"))):
             raise VMError(f"malformed SB_VMS entry {chunk!r}; an arm needs both agent and variant")
         out.append((name.strip(), host.strip(), agent or None, variant or None))
     return out
@@ -216,7 +220,12 @@ class VM:
         self.host = host
         self.user = user
         self.agent = agent              # typed lane only: the harness this VM runs
-        self.variant = variant          # typed lane only: the skill variant it runs
+        # Typed lane only: the skill variants it runs, in the order written. `variant`
+        # is the first, kept for callers that predate a VM carrying more than one.
+        self.variants = [v.strip() for v in variant.split("|")] if variant else []
+        if len(set(self.variants)) != len(self.variants):
+            raise VMError(f"SB_VMS entry for {name} names a variant twice: {variant!r}")
+        self.variant = self.variants[0] if self.variants else None
         # Where THIS VM reaches Ollama. None means the runner's default, the libvirt
         # bridge address. A VM on another host needs the workstation's LAN address.
         self.ollama_host = OLLAMA_HOSTS.get(name)

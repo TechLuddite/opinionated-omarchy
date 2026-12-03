@@ -80,7 +80,8 @@ research/                the troubleshooting corpus + its tooling
   *.md, *.html, hc.cpp   loose Hyprland wiki pages the user downloaded; NOT corpus
 skillbench/              the Skill Bench container — measures whether a skill helps
   app/                   FastAPI app: runner, graders, loader, themed UI
-  benches/               19 bench specs (11 Omarchy, 6 controls, gauntlet, crash)
+  benches/               19 bench specs (11 Omarchy, 6 controls, gauntlet, crash), and
+                         preflight-canary, which tests the setup and is never exported
   benches/CLAUDE.md      the bench-spec schema — read before writing or editing a bench
   skills.yaml            skill bundle manifest, points at ../omarchy and ../diagnose-crash
   tools/                 probe_models.py (local feasibility), probe_zen.py (cloud
@@ -100,6 +101,10 @@ tools/                   host-side scripts, not part of the corpus
   provision-bench-vm.sh  make a VM an agentic bench target (autologin, no lock, mirror)
   install-bench-key.sh   generate + install the bench's own ssh key on a VM
   golden-test-vm.sh      save/reset a VM's disk as a golden image (btrfs reflink, ~1s)
+  bench-preflight.py     check, fix and watch the typed bench before and during a run.
+                         Run `check --fix` and `canary` BEFORE every typed run
+  gliff-keepalive.sh     reconnects the viewer windows and keeps the VMs awake
+  tests/                 unit tests for bench-preflight.py
 writeups/                post-mortems worth keeping outside the journal
 docs/                    DERIVED public site; NOT tracked, built by build_site.py + CI
 .github/workflows/       pages.yml - builds and publishes the site
@@ -225,7 +230,7 @@ lock trap under "Domain facts".
 | | |
 | --- | --- |
 | Domains | `opinionated-omarchy-test1` to `test4`. test3 and test4 are clones of test1's golden image, made on 2026-11-30 with `tools/clone-test-vm.sh` |
-| Version | **All four VMs are on the `rc` channel at `4.6.0rc3-1`, kernel `7.3.6-10-omarchy`, since 2026-12-02**, with pi 1.7.0 and the seven agent skills that release installs. opencode is not installed on these images. test1 was reinstalled from the 4.0.1 ISO that day and moved straight to the `rc` channel, and test2, test3 and test4 are copies of its golden image with their domain definitions and addresses kept. They share its machine id on purpose (see `tools/clone-test-vm.sh`). The reinstall, update, provision and save took about 20 minutes, and the copies a few more. Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The images used for runs 85 to 117 are kept as `golden-testN-4.6.0rc2-1-used.qcow2`, and the 4.5.0-3 ones as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and the `golden-test4.qcow2` on the workstation is an older one. The workstation itself is still on stable `4.5.0-3`. The `rc` channel moves without notice: it served rc2 on 2026-12-01 and rc3 a day later, so read `pacman -Q omarchy` on a VM before citing a release |
+| Version | **All four VMs are on the `rc` channel at `4.6.0rc3-1`, kernel `7.3.6-11-omarchy`, since 2026-12-03**, with pi 1.7.0, `omarchy-local-ai` 0.22.0 and the seven agent skills that release installs. They moved to `4.6.0rc3-1` on 2026-12-02 with kernel `7.3.6-10`. The channel then changed 12 packages under the same Omarchy version, the kernel and `omarchy-local-ai` 0.20.3 among them, and each VM was reset to its golden image, updated and saved again on 2026-12-03. The images from before that update are kept as `golden-testN-4.6.0rc3-1.qcow2`. opencode is not installed on these images. test1 was reinstalled from the 4.0.1 ISO that day and moved straight to the `rc` channel, and test2, test3 and test4 are copies of its golden image with their domain definitions and addresses kept. They share its machine id on purpose (see `tools/clone-test-vm.sh`). The reinstall, update, provision and save took about 20 minutes, and the copies a few more. Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The images used for runs 85 to 117 are kept as `golden-testN-4.6.0rc2-1-used.qcow2`, and the 4.5.0-3 ones as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and test3's is on nexus2 at `/srv/vms/golden-test3.qcow2`. The workstation has no current image of test3. The `golden-test4.qcow2` on the workstation is an older one. Until 2026-12-03 the file on nexus1 was a plain copy of test1's image, with test1's hostname and ssh host keys, so a reset from it brought test4 up as test1. `golden-test4-4.6.0rc3-1.qcow2` on nexus1 is that copy. `tools/golden-test-vm.sh` does not reach either remote host, so save and reset there by hand with `cp --reflink=always`, which works because both `/srv` volumes are XFS with reflink. The workstation itself is still on stable `4.5.0-3`. The `rc` channel moves without notice: it served rc2 on 2026-12-01 and rc3 a day later, so read `pacman -Q omarchy` on a VM before citing a release |
 | Spec | 4 GiB RAM, 4 vCPU, 60 GiB btrfs on virtio, UEFI (Limine needs an ESP) |
 | Network | libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP |
 | Console | VNC on `127.0.0.1:5901` to `:5904`, one port per VM |
@@ -323,6 +328,8 @@ asking "Ready to update?". The `-y` flag is the script's own unattended path: it
   `[[ ! -t 0 || ! -t 1 ]]`, and `omarchy-update` runs everything under `script -qefc`, which
   supplies a pty, so the guard passes.
 - `omarchy-update-restart` asks "Linux kernel has been updated. Reboot?", with no guard at all.
+  On 4.6.0rc3-1 it no longer asks under `-y`: on 2026-12-03 all four VMs printed "Run
+  omarchy-system reboot when ready" after a kernel update and exited 0 with no `gum` process.
 
 **Decline with `kill -INT`, never a plain `kill`.** Under gum 2.0.2 a SIGTERM makes `gum
 confirm` exit 0, which is yes. Measured on 2026-10-18: TERM 0, INT 130, HUP 129, KILL 137.
@@ -390,7 +397,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 80 unit tests, run in the container
+./tests/run.sh                                    # 81 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -449,17 +456,35 @@ A run with `params.input: "typed"` does this for any bench, chat or agentic. The
 paths above still exist and are what every run up to 56 used. Runs 57 and later that carry
 `"input": "typed"` in their params are a new series and are not comparable to them.
 
-**One VM is one arm.** `SB_VMS` in `skillbench/compose.yaml` pins a harness and a skill
-variant to each machine with a `:agent:variant` suffix:
+**One VM is one model, and it runs both variants.** `SB_VMS` in `skillbench/compose.yaml` pins a
+harness and its skill variants to each machine with a `:agent:variant` suffix, and
+`none|stock` gives a VM both. `SB_VM_MODELS` pins the model:
 
-| VM | Harness | Variant | Model | Theme |
-| --- | --- | --- | --- | --- |
-| test1 | pi | `none` | Inkling 2 Mini | Catppuccin |
-| test2 | pi | `stock` | Inkling 2 Mini | Rose Pine |
-| test3 | pi | `none` | qwen3-coder 30B, 56K, llama.cpp | Kanagawa |
-| test4 | pi | `stock` | qwen3-coder 30B, 56K, llama.cpp | Everforest |
+| VM | Harness | Variants | Model, served by llama.cpp | Alias | Unit | Theme |
+| --- | --- | --- | --- | --- | --- | --- |
+| test1 | pi | `none`, `stock` | Inkling 2 Mini UD-Q4_K_XL, 96K | `inkling-2-mini-q4kxl-96k-low` | `llama-inkling-q4kxl-bench` | Catppuccin |
+| test2 | pi | `none`, `stock` | Inkling 2 Mini GSQ-RCO-IQ3_S, 131K | `inkling-2-mini-iq3s-131k-low` | `llama-inkling-iq3s-bench` | Rose Pine |
+| test3 | pi | `none`, `stock` | Qwen3.8 27B UD-Q4_K_XL, 96K | `qwen3.8-27b-q4kxl-96k` | `llama-qwen38-bench` | Kanagawa |
+| test4 | pi | `none`, `stock` | qwen3-coder 30B, 56K | `qwen3-coder-30b-56k-llamacpp` | `llama-qwen3coder-bench` | Everforest |
 
-This is the layout since 2026-12-01: stock pi on every VM, two VMs per model, pinned with
+This is the layout since 2026-12-03, chosen by the operator. The first three models are the only
+text recipes in Omarchy's `omarchy-local-ai` catalog whose weights fit this 24 GB card. Each uses
+the recipe's file, checked against the catalog's locked sha256, and the recipe's sampling and KV
+cache. The recipes' drafter and vision projector are left out, and the windows are the largest that
+fit beside the desktop. qwen3-coder is not in the catalog and stays as it was. The weights are in
+`/srv/games-bulk/gguf/`. A VM runs each case once per variant, back to back, and which variant goes
+first alternates by task and repeat. **One run is one model**: the units conflict with each other,
+so start the model's unit, then the run with that one alias in `models`. A run that names a model
+whose unit is not loaded records connection errors. test3 and test4 run on Ryzen 7 2700 hosts and
+test1 and test2 on the workstation, so timings compare within a VM and not across them.
+
+**When the layout changes, change the stream labels too.** The operator's OBS scenes carry four
+text sources, `VM Label test1` to `VM Label test4`, that name each VM's model for a viewer. They are
+in the scene file on the operator's laptop (`ssh laptop`, scene `Scene`) and on the workstation
+(scene `Screen Cap`). OBS writes its scene file on exit, so close OBS before editing the file and
+start it again afterwards.
+
+The layout from 2026-12-01 to 2026-12-03 was stock pi on every VM, two VMs per model, pinned with
 `SB_VM_MODELS`. The first layout, used for runs 57 to 64, was pi on test1 and test2 and opencode
 on test3 and test4, with `none` and `skill:omarchy`. The `stock` variant delivers no bundle and
 leaves the harness's own skill discovery on, so the agent sees whatever skills the image's
@@ -569,7 +594,18 @@ available with test4 up. What differs for a VM there:
   The machine-state grades are.
 - The workstation still has a `opinionated-omarchy-test4` domain, shut off, and its golden
   image. Do not start it while the nexus1 copy is in use: both have the same name and MAC.
+  The same holds for `opinionated-omarchy-test3` since 2026-12-03.
   `tools/view-test-vms.sh` skips starting a VM listed in `remote-vms`.
+
+**test3 runs on nexus2 since 2026-12-03.** nexus2 has the same Ryzen 7 2700 as nexus1 and 15 GiB
+of RAM, so both qwen3-coder arms now run on matching CPUs and both Inkling arms stay on the
+workstation. It differs from the nexus1 setup in one way: nexus2 has no LAN bridge, so the domain's
+interface is macvtap (`<interface type='direct'>` on `enp3s0`, mode `bridge`). The VM takes a LAN
+DHCP lease, `172.20.20.7` when it was moved, and nothing reserves it. A macvtap guest cannot reach
+its own host, which nothing here needs. libvirt, `qemu-base` and `edk2-ovmf` were installed on
+nexus2 that day, the pool is `/srv/vms`, and the domain definition is a copy of test4's from
+nexus1, so it has the `vga` video model and no TPM. test3 kept its MAC address and host keys. The
+workstation's `ufw` allows `172.20.20.7` to ports 8081 and 11434.
 
 **Inkling 2 Mini runs under llama.cpp, not Ollama.** Ollama's runner for
 `inkling-2-mini:26b-a5b` failed on this machine on 2026-11-22 for want of the header
@@ -586,6 +622,13 @@ tool-call parser closes the stream on some `write` and `edit` calls (ollama/olla
 `qwen3-coder:30b-56k` tag, on port 8081 with that tag's context and sampling, under the alias
 `qwen3-coder-30b-56k-llamacpp`. It conflicts with the Inkling units, which use the same port.
 Runs of this model before run 98 used Ollama and are a different series.
+**Both units run llama.cpp b12864 since 2026-12-03**, built in `~/Projects/llama.cpp`, with the
+b12651 binaries kept in `build/bin-b12651`. On Inkling the newer build decodes about a third faster
+and reads a 38.6K prompt three times faster, and qwen3-coder measured the same on both. The Inkling
+bench unit passes `-c 98304 -ub 1024 -fa on` with a q8_0 KV cache under the alias
+`inkling-2-mini-96k-low`, which takes 19.8 GiB. Runs under `inkling-2-mini-56k-low` used b12651 and
+are a different series. Omarchy's DFlash2 drafter for Inkling was measured and left out: it costs
+2.1 GiB and slowed decode after a long prompt. The measurements are in the 2026-12-03 journal entry.
 **The 3090 holds one model, and nothing in the bench switches servers.** Before an Inkling
 run, unload Ollama's model (`ollama stop <tag>`) and start the unit. Before an Ollama run,
 stop the unit. The unit refuses to start while Ollama has a model loaded.
@@ -619,6 +662,40 @@ turns on the screensaver, the lock or display power-off does not belong in a typ
 which re-enables Omarchy's idle lock, and a VM then locks while it waits its turn. The
 driver unlocks a locked VM before each case by typing the test password, but a locked VM
 shows nothing to a watcher, so the order keeps the screens up for everything else.
+
+**Before a typed run, and during one.** `tools/bench-preflight.py` exists because the operator
+kept finding faults on screen in the middle of runs. Use it every time:
+
+```sh
+tools/bench-preflight.py check --fix --model <alias> --shots <dir>   # then LOOK at <dir>/sheet.jpg
+tools/bench-preflight.py canary        # one real typed case per VM of the loaded model, about a minute
+tools/bench-preflight.py watch         # one line per event until the run ends
+tools/bench-preflight.py status        # one snapshot
+tools/bench-preflight.py stop <run>
+python3 -m unittest discover -s tools/tests
+```
+
+`check` makes about 130 checks on the bench app, the container, the model server, the viewer
+windows and each VM, and `--fix` repairs what it can: the mirror terminal, a wrong theme, stray
+windows, a locked session, idle timers, a stale mount over the stock skills, a missing or
+disconnected viewer, viewers on the wrong workspace or out of the two by two grid, and a container
+older than `compose.yaml` or the app code. Login notifications are dismissed on every pass, because
+the shell has no call that counts them. The grid order is the order of `SB_VMS`: test1 and test2 on
+the top row, test3 and test4 below. `canary` runs the `preflight-canary` bench through the real
+runner, so it tests the seed, the typing, the model and the grader, and it fails only on a setup
+error. A turn the runner had to end is printed as a note. Run `watch` under the Monitor tool and act
+on what it prints: it reports a case that ended on a typing, seed or VM error, three errors in a row
+on one VM, a second run, a model server that is down or holds the wrong model, a locked or frozen
+VM, a disconnected viewer and low memory on the workstation, each once when it starts and once when
+it clears. **When the operator points at something on a screen, add a check for it here**, with a
+fix if there is one and a case in `tools/tests/`.
+
+Three things the first day of it found, 2026-12-03. `tools/gliff-keepalive.sh` only ever handled
+the first viewer window in its list, because the `ssh` inside its `while read` loop consumed the
+rest of the list from stdin. Both calls now pass `-n`. A viewer started from an agent's shell dies
+with that shell unless it is started in its own session, which `bench-preflight.py` does and
+`tools/view-test-vms.sh` does not. And qwen3-coder repeats one tool call after a task whose prompt
+ends in "Then stop.", so the canary's prompt does not say that.
 
 **Watching.** `tools/view-test-vms.sh` opens one gliff window per VM. The project's gliff
 client is separate from the operator's personal one: each window runs with its own
