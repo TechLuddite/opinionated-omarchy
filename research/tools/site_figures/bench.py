@@ -156,11 +156,18 @@ def _read_tasks(content, k, where):
     return tasks, k
 
 
+# Benches that test the bench setup and measure nothing. They are not part of the suite the
+# site describes, and skillbench/tools/export_results.py keeps their runs out of the export.
+SETUP_BENCHES = ("preflight-canary",)
+
+
 @functools.lru_cache(maxsize=None)
 def benches(repo):
-    """Every bench in skillbench/benches/, sorted by file name."""
+    """Every bench in skillbench/benches/ that measures something, sorted by file name."""
     out = []
     for p in sorted((Path(repo) / "skillbench" / "benches").glob("*.yaml")):
+        if p.stem in SETUP_BENCHES:
+            continue
         b = read_bench(p)
         if b["name"] != p.stem:
             raise BenchYamlError(f"{p.name}: name {b['name']!r} does not match the file")

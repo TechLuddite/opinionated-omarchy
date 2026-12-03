@@ -155,6 +155,8 @@ def _plain_suite():
     """(lane, control) counts from two regexes per file, no reader involved."""
     out = {}
     for p in BENCHES.glob("*.yaml"):
+        if p.stem == "preflight-canary":         # tests the setup, measures nothing
+            continue
         raw = p.read_text(encoding="utf-8")
         lane = "agentic" if re.search(r"^lane:\s*agentic\s*$", raw, re.M) else "chat"
         ctl = bool(re.search(r"^control:\s*true\s*$", raw, re.M))
