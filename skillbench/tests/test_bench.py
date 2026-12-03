@@ -841,3 +841,84 @@ def test_an_arm_without_stock_skills_cannot_read_them_from_disk(monkeypatch):
     assert order["none"] == [runner.SHOW_STOCK, runner.HIDE_STOCK, runner.SHOW_STOCK]
     assert order["stock"] == [runner.SHOW_STOCK, runner.SHOW_STOCK]
     assert "tmpfs" in runner.HIDE_STOCK and runner.STOCK_SKILLS in runner.HIDE_STOCK
+
+
+def test_a_command_that_holds_a_window_open_is_a_stall_and_a_busy_build_is_not():
+    game = {"pid": 7, "age": 130, "window": True, "ticks": 9000, "command": "python3 game.py"}
+    assert "window open for 130s" in vmmod.stall_reason(game, None)
+    assert vmmod.stall_reason(dict(game, age=90), None) is None
+
+    build = {"pid": 8, "age": 400, "window": False, "ticks": 5000, "command": "makepkg -si"}
+    assert vmmod.stall_reason(build, dict(build, ticks=1000)) is None      # still working
+    assert "used no CPU" in vmmod.stall_reason(build, dict(build, ticks=4990))
+    # No earlier look at the same command means no evidence that it is idle.
+    assert vmmod.stall_reason(build, None) is None
+    assert vmmod.stall_reason(build, dict(build, pid=3, ticks=4990)) is None
+    assert vmmod.stall_reason(None, build) is None
+
+    line = "161544 831 1 24390 /bin/bash -c cd ~/Games && python3 dot_chaser.py --help | head -5\n"
+    seen = vmmod.parse_watch(line)
+    assert seen == {"pid": 161544, "age": 831, "window": True, "ticks": 24390,
+                    "command": "/bin/bash -c cd ~/Games && python3 dot_chaser.py --help | head -5"}
+    assert vmmod.parse_watch("") is None and vmmod.parse_watch("grim: failed\n") is None
+
+
+def test_a_stalled_typed_case_ends_early_and_is_halted_like_a_timeout(monkeypatch):
+    monkeypatch.setattr(vmmod, "WATCH_EVERY", 0)
+
+    class Machine(vmmod.VM):
+        def __init__(self):
+            super().__init__("a", "127.0.0.1", agent="pi", variant="none")
+            self.halted, self.looks = False, 0
+
+        async def run(self, command, timeout=60):
+            if "watch.sh" in command:
+                self.looks += 1
+                return 0, f"7 {self.looks * 70} 1 100 python3 game.py\n"
+            if command == "probe":
+                return 1, ""                       # the turn never ends
+            return 0, vmmod.HARNESS_APP_ID
+
+        async def put(self, *a, **k):
+            return None
+
+        async def clear_desktop(self):
+            return None
+
+        async def compositor_ok(self):
+            return True
+
+        async def halt_harness(self):
+            self.halted = True
+
+    machine = Machine()
+    timed_out = asyncio.run(machine.run_typed("t-0", "pi", "p", "probe", timeout=30,
+                                              startup=0, poll=0))
+    # 70 s is under the limit for a window, 140 s is over it.
+    assert timed_out and machine.halted and machine.looks == 2
+    assert "window open for 140s" in machine.stalled["reason"]
+
+
+def test_one_tool_call_repeated_is_a_loop_and_the_probe_counts_only_the_run_at_the_end(tmp_path):
+    import json
+    import subprocess
+    from app import runner
+    assert vmmod.loop_reason("7 [\"bash\",{\"command\":\"exit\"}]") is None
+    assert "same tool call 8 times" in vmmod.loop_reason("8 [\"bash\",{\"command\":\"exit\"}]")
+    assert vmmod.loop_reason("") is None and vmmod.loop_reason("0 ") is None
+
+    def turn(command):
+        return json.dumps({"type": "message", "message": {"role": "assistant", "content": [
+            {"type": "text", "text": "done"},
+            {"type": "toolCall", "name": "bash", "arguments": {"command": command}}]}})
+
+    import shutil
+    if not shutil.which("jq"):
+        pytest.skip("the probe runs on a VM and needs jq, which this image does not carry")
+    session = tmp_path / "session"
+    session.mkdir()
+    lines = [turn("exit")] * 3 + [turn("ls")] + [turn("exit")] * 9
+    (session / "a.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = subprocess.run(["bash", "-c", runner._pi_loop_probe(str(tmp_path))],
+                         capture_output=True, text=True).stdout
+    assert out.startswith("9 ") and vmmod.loop_reason(out)

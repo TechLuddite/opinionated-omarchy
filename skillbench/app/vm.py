@@ -124,6 +124,91 @@ SESSION_ENV = (
     "export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t \"$XDG_RUNTIME_DIR/hypr\" | head -1); "
 )
 
+# A typed case is observed once a minute. An agent that starts a game, an app or a
+# server in the foreground gets no reply from that command, so it waits until the time
+# limit, and in run 121 that was 15 minutes on three of the first four cases. The
+# observation is a screenshot for a person and one line from the process table for the
+# runner: the oldest command the harness is waiting on, its age, whether anything it
+# started has a window open, and the CPU time its process tree has used.
+WATCH_EVERY = float(os.environ.get("SB_WATCH_EVERY", "60"))
+# A command still open after this long with a window on screen is waiting for somebody
+# to close the window, and nobody will.
+STALL_WINDOW_S = float(os.environ.get("SB_STALL_WINDOW_S", "120"))
+# With no window the same call needs more evidence, because a build or a download is
+# also one long command: the tree must have used almost no CPU since the last look.
+STALL_IDLE_S = float(os.environ.get("SB_STALL_IDLE_S", "300"))
+STALL_IDLE_TICKS = 100          # one CPU-second at the usual 100 ticks per second
+# The other way a turn never ends: the model repeats one tool call. In run 121 a
+# finished qwen3-coder case sent the same summary and `bash exit` every four seconds
+# for the rest of its 900. The caller supplies the probe, because reading a session
+# record is harness-specific. It prints "<count> <call>" for the run of identical
+# calls at the end of the record.
+LOOP_REPEATS = int(os.environ.get("SB_LOOP_REPEATS", "8"))
+
+WATCH_SCRIPT = r"""#!/usr/bin/env bash
+# <work> <frame>  ->  "<pid> <age s> <window 0|1> <cpu ticks> <command>", or nothing
+work=$1; frame=$2
+mkdir -p "$work/watch"
+timeout 15 grim -t jpeg -q 60 "$work/watch/$frame.jpg" 2>/dev/null
+clients=$(timeout 5 hyprctl -j clients) || exit 0
+fp=$(jq -r '.[]|select(.class=="%(app)s")|.pid' <<<"$clients" | head -1)
+[ -n "$fp" ] || exit 0
+tool=
+for sh in $(pgrep -P "$fp"); do            # bash -l harness.sh
+  for h in $(pgrep -P "$sh"); do           # the harness
+    tool=$(pgrep -o -P "$h" -x 'bash|sh|zsh')
+    [ -n "$tool" ] && break 2
+  done
+done
+[ -n "$tool" ] || exit 0
+tree() { echo "$1"; for k in $(pgrep -P "$1"); do tree "$k"; done; }
+pids=$(tree "$tool")
+wins=$(jq -r '.[].pid' <<<"$clients")
+win=0; ticks=0
+for p in $pids; do
+  grep -qx "$p" <<<"$wins" && win=1
+  if read -r -a f < <(sed 's/^.*) //' "/proc/$p/stat" 2>/dev/null); then
+    ticks=$((ticks + f[11] + f[12] + f[13] + f[14]))
+  fi
+done
+age=$(ps -o etimes= -p "$tool" | tr -d ' ')
+[ -n "$age" ] || exit 0
+printf '%%s %%s %%s %%s %%s\n' "$tool" "$age" "$win" "$ticks" "$(ps -o args= -p "$tool" | cut -c1-300)"
+""" % {"app": HARNESS_APP_ID}
+
+
+def parse_watch(out):
+    """One line of WATCH_SCRIPT -> dict, or None when the harness waits on nothing."""
+    for line in (out or "").splitlines():
+        parts = line.split(None, 4)
+        if len(parts) == 5 and all(p.isdigit() for p in parts[:4]):
+            return {"pid": int(parts[0]), "age": int(parts[1]), "window": parts[2] == "1",
+                    "ticks": int(parts[3]), "command": parts[4]}
+    return None
+
+
+def loop_reason(out):
+    """A loop probe's "<count> <call>" -> why the case is looping, or None."""
+    count, _, call = (out or "").strip().partition(" ")
+    if count.isdigit() and int(count) >= LOOP_REPEATS:
+        return f"the agent made the same tool call {count} times in a row: {call[:300]}"
+    return None
+
+
+def stall_reason(seen, before):
+    """Why this case will not finish on its own, or None. `before` is the last look."""
+    if not seen:
+        return None
+    if seen["window"] and seen["age"] >= STALL_WINDOW_S:
+        return (f"a command the agent started has kept a window open for {seen['age']}s "
+                f"and has not returned: {seen['command']}")
+    if (seen["age"] >= STALL_IDLE_S and before and before["pid"] == seen["pid"]
+            and seen["ticks"] - before["ticks"] < STALL_IDLE_TICKS):
+        return (f"a command the agent started has run for {seen['age']}s and used no CPU "
+                f"since the last look: {seen['command']}")
+    return None
+
+
 
 class VM:
     def __init__(self, name, host, user=SSH_USER, agent=None, variant=None):
@@ -335,7 +420,7 @@ class VM:
             ">/dev/null 2>&1; done; sleep 1; true", timeout=40)
 
     async def run_typed(self, window, launch, prompt, done_probe, timeout,
-                        startup=10, poll=4):
+                        startup=10, poll=4, loop_probe=None):
         """Run one case the way a person would. -> timed_out.
 
         Opens the harness's own interactive TUI in a floating terminal on the VM's
@@ -357,7 +442,11 @@ class VM:
         zero score.
 
         The window is left open, and the next call closes it before opening its own.
-        A screenshot is written to <work>/final.png either way.
+        A screenshot is written to <work>/final.png either way, and one a minute to
+        <work>/watch/. A case whose agent is waiting on a command that will not return
+        (see stall_reason), or is repeating one tool call (see loop_reason, checked when
+        the caller gives a `loop_probe`), ends early: it returns True like a timeout, the harness is
+        halted the same way, and self.stalled says why.
         """
         work = posixpath.join(REMOTE_ROOT, window)
         await self.clear_desktop()
@@ -405,9 +494,15 @@ class VM:
             raise VMError(f"{self.name}: focus left the harness terminal before Return")
         await self.run(SESSION_ENV + "wtype -k Return", timeout=20)
 
-        deadline = asyncio.get_event_loop().time() + timeout
+        watch_path = posixpath.join(work, "watch.sh")
+        await self.put(watch_path, WATCH_SCRIPT, mode="755")
+        self.stalled = None
+        started = asyncio.get_event_loop().time()
+        deadline = started + timeout
+        next_look = started + WATCH_EVERY
         timed_out = True
-        polls = 0
+        polls = frame = 0
+        before = None
         while asyncio.get_event_loop().time() < deadline:
             await asyncio.sleep(poll)
             code, _ = await self.run(done_probe, timeout=60)
@@ -419,6 +514,24 @@ class VM:
             # freezes Hyprland would otherwise hold its VM until the time limit.
             if polls % 8 == 0 and not await self.compositor_ok():
                 raise VMError(f"{self.name}: Hyprland stopped answering during the case")
+            now = asyncio.get_event_loop().time()
+            if now >= next_look:
+                next_look = now + WATCH_EVERY
+                frame += 1
+                _, out = await self.run(
+                    SESSION_ENV + f"bash {shlex.quote(watch_path)} {shlex.quote(work)} {frame:03d}",
+                    timeout=60)
+                seen = parse_watch(out)
+                reason = stall_reason(seen, before)
+                before = seen
+                if not reason and loop_probe:
+                    _, out = await self.run(loop_probe, timeout=60)
+                    reason = loop_reason(out)
+                if reason:
+                    # Ended here, the machine is in the state the time limit would have
+                    # found it in, because the command was never going to return.
+                    self.stalled = {"after_s": round(now - started), "reason": reason}
+                    break
         await self.run(SESSION_ENV + f"timeout 15 grim {shlex.quote(posixpath.join(work, 'final.png'))}",
                        timeout=30)
         if timed_out:

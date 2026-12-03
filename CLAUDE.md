@@ -390,7 +390,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 77 unit tests, run in the container
+./tests/run.sh                                    # 80 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -493,7 +493,7 @@ would change the file the monitor tasks ask the agent to edit. A clone made with
 The prompt is typed with `wtype`, Return submits it, and the harness's session record says
 when the turn is over. A `grim` screenshot is kept per case under `skillbench/data/shots/`.
 Everything happens inside the guest over ssh, because the container has no libvirt access.
-Eleven things here were each found by getting them wrong:
+Twelve things here were each found by getting them wrong:
 
 - **Never feed `wtype` from stdin.** `wtype -` on wtype 0.4 drops every character that first
   appears after the first chunk it reads, at any typing speed. A prompt arrived as "esole it.
@@ -521,6 +521,12 @@ Eleven things here were each found by getting them wrong:
   writes `--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist` and `--use-angle=swiftshader`
   to `~/.config/chromium-flags.conf`. Without them every three.js game shows a "no 3D" screen
   and the game checks in `omarchy-agentic-stock-skills` fail on the shipped games too.
+- **A turn can fail to end in two ways, and both used to cost the full time limit.** An agent
+  starts a game, an app or a server in the foreground and waits on a command that never returns,
+  or the model repeats one tool call. Since 2026-12-03 the runner looks once a minute and ends
+  the case on either (`stall_reason` and `loop_reason` in `skillbench/app/vm.py`), recorded as
+  `agent stalled, ended after Ns` with the command. A case that sits idle is not evidence of
+  slow inference: read the model server's log for requests before concluding that.
 - **One queue at a time.** Two scripts that each start runs put two runs on the same VMs, and
   both type into the same windows. Runs 110 to 113 were lost that way. Check
   `select id from bench_run where status='running'` before starting anything.

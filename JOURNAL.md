@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 <!-- figure: journal-sessions -->
 
@@ -223,9 +223,87 @@ the plugin tasks, where its no-skills arm scored 6/6 and 1/6 with the skills sti
   the screenshot, and are not yet stored on the case.
 - The VM themes are Catppuccin, Rose Pine, Kanagawa and Everforest.
 
+**Round 5: three repeats on the rebuilt images (runs 119 to 122).** The same two benches, each
+arm three times, on the clean `4.6.0rc3-1` images described under item 3 below. This is a new
+series from runs 114 to 117, which ran on rc2. Checks passed, summed over the three repeats:
+
+| Run | Model | Bench | No skills | Stock skills | Cases with every check passed |
+| --- | --- | --- | --- | --- | --- |
+| 119 | Inkling 2 Mini | `omarchy-agentic-stock-skills` | 198/243 | 232/243 | 19 and 27 of 36 |
+| 121 | qwen3-coder 30B | `omarchy-agentic-stock-skills` | 92/243 | 152/237 | 6 of 36 and 7 of 35 |
+| 120 | Inkling 2 Mini | `omarchy-agentic-root-config` | 24/24 | 24/24 | 3 and 3 of 3 |
+| 122 | qwen3-coder 30B | `omarchy-agentic-root-config` | 22/24 | 23/24 | 1 and 2 of 3 |
+
+By task on the twelve-task bench, no skills then stock skills:
+
+| Task | Inkling | qwen3-coder |
+| --- | --- | --- |
+| `game-simple` | 11/18, 18/18 | 3/18, 12/18 |
+| `game-modify-shipped` | 14/15, 11/15 | 8/15, 7/15 |
+| `plugin-bar-widget` | 8/18, 17/18 | 3/18, 13/18 |
+| `plugin-click-action` | 17/18, 16/18 | 4/18, 10/18 |
+| `theme-new` | 23/24, 23/24 | 3/24, 15/24 |
+| `theme-light` | 18/24, 21/24 | 8/24, 13/24 |
+| `app-simple` | 24/24, 24/24 | 2/24, 12/24 |
+| `app-dice` | 16/24, 24/24 | 8/24, 22/24 |
+| `crash-diagnose` | 14/15, 15/15 | 14/15, 15/15 |
+| `crash-journal` | 18/18, 18/18 | 18/18, 10/12 |
+| `contribute-report` | 22/24, 24/24 | 12/24, 14/24 |
+| `contribute-route` | 13/21, 21/21 | 9/21, 9/21 |
+
+What these runs support, and what qualifies it:
+
+- The stock skills raise the score on both models, by 14 points of checks passed on Inkling and
+  26 on qwen3-coder. qwen3-coder still completes few cases outright on either arm.
+- The tasks that separate the arms on Inkling are `plugin-bar-widget`, `app-dice`,
+  `contribute-route` and `game-simple`. On qwen3-coder it is every task that builds something.
+- The crash tasks do not separate the arms on either model, and `contribute-route` does not on
+  qwen3-coder.
+- The no-skills arm can solve the plugin task from the CLI alone. One Inkling case scored 6 of 6
+  with `omarchy plugin validate` and `omarchy plugin enable`, and its closing message names no
+  skill file. The spread between repeats on that task is 1, 6 and 1 of 6.
+- **Errors lean toward the stock arm:** 1 and 5 on Inkling, 4 and 11 on qwen3-coder. Nineteen
+  of the twenty-one are the 900 second limit, and a case halted at the limit is graded as it
+  stood. `game-modify-shipped` on Inkling is the one task where the stock arm scored lower, and
+  two of its three stock cases ended on the limit. Stock-arm timings are not usable from this
+  round.
+- Two errors are not the limit. An Inkling `app-dice` stock case ended when a request of 66,936
+  tokens exceeded the model's context. A qwen3-coder `crash-journal` stock case failed in its
+  seed on test4 with no output and was never graded, which is why that arm totals 237. The cause
+  of the seed failure was not found.
+- Not done for this round: no transcript was read beyond the cases named here, `lift_test.py`
+  was not run, and nobody checked whether a no-skills session reached the hidden skills.
+
+**Two ways a turn never ends, and the runner now ends both.** Round 5 took ten and a half hours,
+and nearly five of them were the 19 cases that ran to the limit. Two were watched
+while they happened:
+
+- **A command that does not return.** A qwen3-coder `game-simple` case wrote a Python game and
+  ran `python3 dot_chaser.py --help` to test it. The game opened a window and pi waited on the
+  command for the rest of the 900 seconds. The model server logged no request in that time, at
+  2% GPU use, so what looked like slow inference was an idle model.
+- **One tool call repeated.** A qwen3-coder `crash-diagnose` case finished its report and then
+  sent the same closing summary and a `bash` call running `exit` every four seconds. The record
+  reached 357 lines and the context 38,000 tokens, and generation fell from about 115 to 48
+  tokens per second on the longer context.
+
+The runner now looks at each typed case once a minute (`WATCH_SCRIPT`, `stall_reason` and
+`loop_reason` in `skillbench/app/vm.py`). It saves a JPEG of the screen and reads the command
+the harness is waiting on. A command open for 120 seconds with a window on screen ends the case.
+So does one open for 300 seconds that used under one CPU-second since the last look, and so do
+eight identical tool calls in a row at the end of pi's session record. The harness is halted as
+a timeout halts it and the machine is graded as it stands, so the grade is the one the limit
+would have given. The case is recorded as `agent stalled, ended after Ns` with the command, and
+the frames are kept as `<vm>-<case>-watch.tar` beside the final screenshot. The decision comes
+from the process table and the session record. The screenshots are for a person. The window
+rule and the loop rule were each checked against the live case that prompted them. The idle rule
+has only its unit test, and none of it had run through the container when this was written.
+
 **Outstanding.**
 
-1. Repeats of runs 114 and 116. Three or more before any figure is cited.
+1. Round 5 supplied the three repeats. Still owed before a figure is cited: `lift_test.py` on
+   runs 119 and 121, and a read of the 19 cases that ended on the limit, to say how many were a
+   blocked command, how many a loop and how many neither.
 2. Export. `skillbench/results/` stops at run 46 and `RESULTS.md` is dated 2026-09-06. Every
    typed run is outside it.
 3. **DONE the same day: the golden images are rebuilt from a clean install.** test1 was
@@ -250,6 +328,10 @@ the plugin tasks, where its no-skills arm scored 6/6 and 1/6 with the skills sti
    the slower nexus1 VM.
 6. pi's done probe does not read a `length` stop followed by one more session line as the end
    of a turn.
+7. The first run after the container is rebuilt is the end-to-end test of the stall and loop
+   rules. Check that a stalled case carries `stalled` and `watch_frames` in its request, and
+   that no case was ended while a build was still working.
+8. The `crash-journal` seed failure on test4 in run 121.
 
 ## Session of 2026-12-01: the VMs move to 4.6.0-rc2, and where the typed lane stops
 

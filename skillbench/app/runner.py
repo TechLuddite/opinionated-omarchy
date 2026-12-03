@@ -515,6 +515,15 @@ def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False):
     return prepare, launch, done, f'cat "{session}"'
 
 
+def _pi_loop_probe(work):
+    """-> a command printing "<count> <call>" for the identical tool calls ending pi's record."""
+    session = f"$(find {shlex.quote(work)}/session -name '*.jsonl' 2>/dev/null | head -1)"
+    return (f'f="{session}"; [ -n "$f" ] && jq -c \'select(.type == "message" and '
+            '.message.role == "assistant") | .message.content[]? | select(.type == "toolCall") '
+            f'| [.name, .arguments]\' "$f" | tail -n 60 | tac '
+            "| awk 'NR == 1 {last = $0} $0 != last {exit} {n++} END {print n + 0, last}'")
+
+
 def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None, stock=False):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive opencode."""
     entry = {"name": model}
@@ -690,12 +699,23 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         request["agent_version"] = ver.strip()[:60]
 
         limit = params.get("agent_timeout") or AGENT_TIMEOUT
-        timed_out = await machine.run_typed(window, launch, task["prompt"], done, timeout=limit)
+        loop = _pi_loop_probe(work) if agent == "pi" else None
+        timed_out = await machine.run_typed(window, launch, task["prompt"], done, timeout=limit,
+                                            loop_probe=loop)
         _, raw = await machine.run(transcript, timeout=90)
         shot = os.path.join(SHOTS_DIR, f"run{run_id}",
                             f"{machine.name}-{window}.png")
         if await machine.fetch(f"{work}/final.png", shot):
             request["screenshot"] = shot
+        # The minute-by-minute frames, kept as one archive beside the final screenshot.
+        frames = shot[:-4] + "-watch.tar"
+        await machine.run(f"tar -C {shlex.quote(work)} -cf {shlex.quote(work)}/watch.tar watch "
+                          "2>/dev/null", timeout=60)
+        if await machine.fetch(f"{work}/watch.tar", frames):
+            request["watch_frames"] = frames
+        stalled = getattr(machine, "stalled", None)
+        if stalled:
+            request["stalled"] = stalled
         # The window stays open. run_typed() closes it when this VM's next case starts,
         # so between turns each VM shows its last case and not an empty desktop.
 
@@ -705,6 +725,8 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         # A prompt that arrived altered is a different question, so the case is an
         # error and not a score.
         error = f"agent exceeded {limit:.0f}s" if timed_out else None
+        if stalled:
+            error = f"agent stalled, ended after {stalled['after_s']}s: {stalled['reason']}"[:500]
         if failure:
             error = f"{agent} ended the turn with an error: {failure}"
         if asked is not None and " ".join(asked.split()) != " ".join(task["prompt"].split()):
