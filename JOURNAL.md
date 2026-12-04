@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 <!-- figure: journal-sessions -->
 
@@ -136,10 +136,131 @@ Last updated: 2026-12-03
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
 
+## Session of 2026-12-03/04: the first round of the new layout, and a round that needs nobody watching
+
+**Pick up here: the first round is complete and exported, at one repeat per cell.** All four
+models ran the seven agentic benches, typed, with both variants. 28 of 28 benches count. One
+repeat supports no lift claim, so the next step is more repeats, and they now run unattended:
+
+```sh
+systemd-run --user --unit=opinionated-omarchy-round --collect \
+  -p StandardOutput=append:<log> -p StandardError=append:<log> -p Environment=PATH=$PATH \
+  tools/bench-preflight.py round --state <new state file> --repeats <N>
+```
+
+Use a new state file for a new round, because a state file that already marks a bench as counting
+makes `round` skip it. The state it left:
+
+- `llama-inkling-iq3s-bench.service` is the unit left running.
+- The four VMs are in the state the last bench left them. `round` resets a VM before every bench,
+  so nothing needs resetting by hand first.
+- The export holds every run up to 170. `skillbench/RESULTS.md` states the new totals and says
+  the typed runs support no claim on that page yet.
+
+### The first round, runs 133 to 170
+
+One repeat, `thinking: off`, a 900 second limit per case, `input: typed`, pi 1.7.0 on Omarchy
+`4.6.0rc3-1`. Each cell is checks passed without skills, then with the release's own skills
+(`none`, then `stock`). test3 and test4 are on Ryzen 7 2700 hosts and test1 and test2 are on the
+workstation, so compare within a column.
+
+| Bench | qwen3-coder 30B, test4 | Qwen3.8 27B, test3 | Inkling UD-Q4_K_XL, test1 | Inkling IQ3_S, test2 |
+| --- | --- | --- | --- | --- |
+| `omarchy-agentic-config`, 9 checks | run 136: 7, 9 | run 148: 9, 7 | run 156: 9, 9 | run 164: 9, 9 |
+| `omarchy-agentic-stale-advice`, 12 | run 137: 12, 12 | run 149: 10, 8 | run 157: 12, 10 | run 165: 10, 10 |
+| `omarchy-agentic-root-config`, 8 | run 138: 8, 8 | run 150: 8, 6 | run 158: 8, 8 | run 166: 8, 8 |
+| `omarchy-agentic-stock-skills`, 81 | run 141: 25, 36 | run 151: 52, 72 | run 159: 66, 76 | run 167: 63, 80 |
+| `linux-agentic-triage`, 6 | run 143: 6, 6 | run 152: 6, 6 | run 160: 6, 6 | run 168: 6, 6 |
+| `linux-agentic-deep-triage`, 11 | run 145: 8, 8 | run 153: 8, 8 | run 161: 9, 9 | run 169: 9, 9 |
+| `omarchy-agentic-published-wrong`, 5 | run 146: 4, 5 | run 154: 5, 5 | run 162: 5, 5 | run 170: 5, 5 |
+
+What the table does and does not show:
+
+- `omarchy-agentic-stock-skills` is the only bench where the two variants differ by more than two
+  checks, and `stock` is ahead on all four models. That is the expected direction, since the
+  bench's tasks are the ones the stock skills cover. It is one repeat of twelve tasks, so it is a
+  reason to run repeats and not a result.
+- The two controls and most of the other cells are at or near their ceiling. A bench at its
+  ceiling cannot show lift in either direction.
+- 23 of the 192 cases in the 28 counted runs were ended by the runner: 10 on the 900 second limit,
+  7 on one repeated tool call, 5 on a command that never returned and 1 on the rotation rule.
+  Qwen3.8 27B accounts for 8 of the 10 limits and no loops. qwen3-coder accounts for 10 of the 13
+  loops and stalls. Those cases count, because they are what the model did.
+- Qwen3.8 27B took 5 hours 48 minutes for the seven benches, of which the stock-skills bench was
+  3 hours 36 minutes. Inkling UD-Q4_K_XL took 1 hour 57 minutes and Inkling IQ3_S 1 hour 36
+  minutes. qwen3-coder's time is not comparable, because its benches were interrupted.
+
+Runs 134 and 139 were stopped and are in the export as `aborted`. Runs 133, 135, 140, 142, 144,
+147, 155 and 163 are canaries, which the export leaves out.
+
+### Three ways a turn failed to end that the runner missed
+
+Each was found by the operator looking at a screen, which is the fault the rest of this entry
+fixes. All three are in `skillbench/app/vm.py`, with the probe in `skillbench/app/runner.py`.
+
+1. **Run 134: four `echo` calls in rotation.** qwen3-coder cycled four different calls for ten
+   minutes. The loop rule only counted one call repeated eight times in a row. `loop_reason` now
+   also ends a case when the last 32 tool calls are 6 or fewer different calls.
+2. **Run 139: a command that had replaced its shell.** The agent ran `xdg-open`, and later
+   `./lapse`, in the foreground. `WATCH_SCRIPT` looked only for a `bash`, `sh` or `zsh` child of
+   the harness, found none and reported nothing running. It now falls back to any child.
+3. **Run 141: a finished task announced a hundred times.** The same model ended `app-dice` and
+   then ran a differently worded `echo` on every turn. No two calls matched, so neither rule
+   fired. A third rule ends a case when 28 of the last 32 calls only print text. Replayed against
+   the captured sessions, it fires 7.5 minutes into run 141's and 2 minutes into run 134's.
+
+After the third rule was added it did not fire in any later bench, and the rotation rule fired
+once. Neither was checked against earlier healthy sessions, because stored
+cases keep no tool calls. The any-child fallback could end a case whose harness keeps a
+long-lived helper process. None of the 192 cases showed that.
+
+### Why the round needed a person, and what replaced the person
+
+The round was started by a shell script, and a person restarted it four times in two hours. Five
+causes, each with its fix:
+
+1. **The script stopped at the first failed check, canary or run.** `tools/bench-preflight.py
+   round` resets the VM and runs the bench once more, then moves on and lists what it could not
+   put right in a summary.
+2. **A VM left dirty by one bench failed the next bench's check.** After run 141 test4 had no
+   desktop shell and an altered packaged directory. `round` resets the model's VM to its golden
+   image before every bench, about two minutes each.
+3. **test3 and test4 could only be reset by hand on their hosts.** `tools/golden-test-vm.sh` now
+   reads `~/.local/share/opinionated-omarchy/remote-hypervisors` and runs `cp --reflink=always`
+   over ssh for a VM listed there.
+4. **Nothing acted on a stuck run.** A watchdog in `round` stops a run when no case has finished
+   for the case limit plus ten minutes, when a VM ends three cases in a row on a setup error, or
+   when a VM or the model server stays down. It restarts the container if the runner does not
+   stop.
+5. **The watching itself depended on the session.** The agent's log monitor expired every 30
+   minutes and the script died with the session. `round` runs as a systemd user unit, holds the
+   queue lock and writes a state file, so starting it again resumes.
+
+The runner also pings the desktop shell before each case, restarts it if it is dead and records
+`desktop_shell` on the case (`VM.clear_desktop`). It was tested by killing the shell and its
+launcher on test1. It did not fire during the round.
+
+**How it was verified.** `round` took over at 16:04 on 2026-12-03 with five of qwen3-coder's
+benches already done by the script, and ran the other 23 benches to 01:38 on 2026-12-04. Every
+one counted on its first attempt, no watchdog rule fired, and the log holds no warning or error.
+That means the retry path and the watchdog's stop path have only been exercised by their unit
+tests: 7 new ones in `tools/tests/`, 18 in all, and one new one in the bench suite, 82 in all.
+
+### What is left
+
+1. **Repeats.** Every cell is one repeat. Run the round again with `--repeats`, export, and only
+   then run `lift_test.py`.
+2. **The second variant's screenshot overwrites the first.** The per-case screenshot filename
+   carries no variant. Seen during this session and not fixed.
+3. **`llama-server` held about 6.5 GiB of host memory** through the round, and the workstation
+   levelled at 5 to 8 GiB available with the GPU at 22.5 of 24 GiB. The likely cause is the
+   server's prompt cache, which was not confirmed.
+4. **A save on nexus1 was not tried.** Only `reset` ran on the two remote hosts.
+
 ## Session of 2026-12-03: one model per VM, a faster llama.cpp, test3 on nexus2, and a pre-run check
 
-**Pick up here: the next session starts the first runs of the new layout.** No bench run was made
-in this session. The state it left:
+The first runs of this layout were made in the session above. No bench run was made in this
+session. The state it left:
 
 - Each VM has one model and runs every case twice, without skills and with the release's own
   skills. test1 is Inkling 2 Mini UD-Q4_K_XL, test2 is Inkling 2 Mini GSQ-RCO-IQ3_S, test3 is

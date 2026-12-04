@@ -31,8 +31,10 @@ frontmatter is what pi's own discovery consumes. Same bundle, same order, delive
 the way the tool actually reads it.
 """
 import asyncio
+import json
 import os
 import posixpath
+import re
 import shlex
 
 SSH_KEY = os.environ.get("SB_SSH_KEY", "/secrets/bench_ed25519")
@@ -148,6 +150,39 @@ STALL_IDLE_TICKS = 100          # one CPU-second at the usual 100 ticks per seco
 # record is harness-specific. It prints "<count> <call>" for the run of identical
 # calls at the end of the record.
 LOOP_REPEATS = int(os.environ.get("SB_LOOP_REPEATS", "8"))
+# A second shape, from run 134: qwen3-coder finished `binding-user-tree` and then rotated
+# through a handful of `echo "SUCCESS: ..."` calls, 185 tool calls in ten minutes, with
+# no call ever repeated eight times in a row. The probe's second line is
+# "window <calls> <distinct>" for the last LOOP_WINDOW calls. In that session the last
+# 32 calls were 5 different ones from the 79th call on. An agent that is still working
+# changes what it calls: an edit differs each time even when the build after it does not.
+LOOP_WINDOW = int(os.environ.get("SB_LOOP_WINDOW", "32"))
+LOOP_DISTINCT = int(os.environ.get("SB_LOOP_DISTINCT", "6"))
+# A third shape, from run 141: the same model finished `app-dice` and then announced it,
+# 133 tool calls in thirteen minutes, each an `echo` with the wording changed, so 22 of
+# the last 32 calls were different. The probe's "call <json>" lines carry the calls, and
+# a case ends when at least LOOP_PRINT_ONLY of the last LOOP_WINDOW only print.
+LOOP_PRINT_ONLY = int(os.environ.get("SB_LOOP_PRINT_ONLY", "28"))
+_PRINTS = ("echo", "printf", "true", ":", "exit")
+
+
+def prints_only(call):
+    """True for a bash tool call that changes nothing and reads nothing: echo and the like.
+
+    A leading `cd <dir>` is allowed, because the model prefixes every command with one.
+    Anything with a pipe, a redirect or a substitution is not print-only.
+    """
+    try:
+        name, args = json.loads(call)
+        command = args["command"]
+    except (ValueError, TypeError, KeyError):
+        return False
+    if name != "bash" or not isinstance(command, str) or re.search(r"[|><`]|\$\(", command):
+        return False
+    parts = [p.strip() for p in re.split(r"&&|;|\n", command) if p.strip()]
+    if parts and parts[0].split()[0] == "cd":
+        parts = parts[1:]
+    return bool(parts) and all(p.split()[0] in _PRINTS for p in parts)
 
 WATCH_SCRIPT = r"""#!/usr/bin/env bash
 # <work> <frame>  ->  "<pid> <age s> <window 0|1> <cpu ticks> <command>", or nothing
@@ -161,6 +196,10 @@ tool=
 for sh in $(pgrep -P "$fp"); do            # bash -l harness.sh
   for h in $(pgrep -P "$sh"); do           # the harness
     tool=$(pgrep -o -P "$h" -x 'bash|sh|zsh')
+    # A shell that was handed one command replaces itself with it, so the child is then
+    # named for the command. Run 139: pi's child was `xdg-open`, a browser sat open for
+    # twelve minutes, and this script printed nothing because it looked only for a shell.
+    [ -n "$tool" ] || tool=$(pgrep -o -P "$h")
     [ -n "$tool" ] && break 2
   done
 done
@@ -192,10 +231,28 @@ def parse_watch(out):
 
 
 def loop_reason(out):
-    """A loop probe's "<count> <call>" -> why the case is looping, or None."""
-    count, _, call = (out or "").strip().partition(" ")
+    """A loop probe's output -> why the case is looping, or None.
+
+    Line one is "<count> <call>", the run of identical calls at the end of the record.
+    Line two, which an older probe does not print, is "window <calls> <distinct>".
+    The "call <json>" lines after it are the last LOOP_WINDOW calls, oldest first.
+    """
+    lines = (out or "").strip().splitlines()
+    count, _, call = (lines[0] if lines else "").partition(" ")
     if count.isdigit() and int(count) >= LOOP_REPEATS:
         return f"the agent made the same tool call {count} times in a row: {call[:300]}"
+    for line in lines[1:]:
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "window" and parts[1].isdigit() and parts[2].isdigit():
+            calls, distinct = int(parts[1]), int(parts[2])
+            if calls >= LOOP_WINDOW and distinct <= LOOP_DISTINCT:
+                return (f"the agent's last {calls} tool calls were only {distinct} different "
+                        f"calls, the latest: {call[:300]}")
+    recent = [line[5:] for line in lines[1:] if line.startswith("call ")]
+    printing = sum(prints_only(c) for c in recent)
+    if len(recent) >= LOOP_WINDOW and printing >= LOOP_PRINT_ONLY:
+        return (f"{printing} of the agent's last {len(recent)} tool calls only printed "
+                f"text, the latest: {recent[-1][:300]}")
     return None
 
 
@@ -394,7 +451,18 @@ class VM:
         The menu is hidden through the shell's own IPC first: it is a layer, not a
         window, it takes the keyboard while it is up, and an Escape key did not close it.
         """
-        # Unlock first. A locked session takes every keystroke, and Omarchy's lock has no
+        # The desktop shell first: the bar, the menu, the lock and the idle timers are all
+        # one Quickshell process, and an agent can kill it. After run 141's twenty-four
+        # stock-skills cases test4 had no shell, and nothing had said which case took it:
+        # every `omarchy-shell` call below fails in silence without one. omarchy-restart-shell
+        # returns when the new shell answers. On a session that is locked with no locker it
+        # locks again, which the unlock below then types its way out of.
+        _, out = await self.run(
+            SESSION_ENV + "if OMARCHY_SHELL_IPC_TIMEOUT=3s omarchy-shell shell ping >/dev/null 2>&1; "
+            "then echo up; elif timeout 120 omarchy-restart-shell >/dev/null 2>&1; "
+            "then echo restarted; else echo dead; fi", timeout=150)
+        self.shell_state = (out or "").strip().splitlines()[-1] if (out or "").strip() else "unknown"
+        # Unlock next. A locked session takes every keystroke, and Omarchy's lock has no
         # unlock call, so the only way in is the password, typed. A VM locks while it
         # waits its turn whenever a seed or an agent has re-enabled the idle lock: the
         # idle-lock bench's seed restores the stock shell.json, which does exactly that.
