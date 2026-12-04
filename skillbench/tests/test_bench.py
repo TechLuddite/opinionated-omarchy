@@ -933,3 +933,57 @@ def test_one_tool_call_repeated_is_a_loop_and_the_probe_counts_only_the_run_at_t
     out = subprocess.run(["bash", "-c", runner._pi_loop_probe(str(tmp_path))],
                          capture_output=True, text=True).stdout
     assert out.startswith("9 ") and vmmod.loop_reason(out)
+
+
+def test_a_few_tool_calls_in_rotation_are_a_loop_and_varied_work_is_not(tmp_path):
+    """Run 134: four `echo` calls in rotation, none of them eight times in a row."""
+    import json
+    import shutil
+    import subprocess
+    from app import runner
+    call = '["bash",{"command":"echo done"}]'
+    assert vmmod.loop_reason(f"1 {call}\nwindow 32 6")
+    assert "last 32 tool calls were only 5 different" in vmmod.loop_reason(f"2 {call}\nwindow 32 5")
+    assert vmmod.loop_reason(f"1 {call}\nwindow 32 7") is None      # varied enough
+    assert vmmod.loop_reason(f"1 {call}\nwindow 31 2") is None      # too few calls to judge
+    assert vmmod.loop_reason(f"1 {call}") is None                    # a probe with one line
+    assert "same tool call 8 times" in vmmod.loop_reason(f"8 {call}\nwindow 9 2")
+
+    def turn(command):
+        return json.dumps({"type": "message", "message": {"role": "assistant", "content": [
+            {"type": "toolCall", "name": "bash", "arguments": {"command": command}}]}})
+
+    if not shutil.which("jq"):
+        pytest.skip("the probe runs on a VM and needs jq, which this image does not carry")
+
+    def probe(name, commands):
+        session = tmp_path / name / "session"
+        session.mkdir(parents=True)
+        (session / "a.jsonl").write_text("\n".join(turn(c) for c in commands) + "\n",
+                                         encoding="utf-8")
+        return subprocess.run(["bash", "-c", runner._pi_loop_probe(str(tmp_path / name))],
+                              capture_output=True, text=True).stdout
+
+    work = [f"sed -i s/a/{i}/ game.py" for i in range(20)]
+    rotation = ["echo SUCCESS", "echo READY", "echo complete", "echo Task completed"] * 9
+    out = probe("rotating", work + rotation)
+    assert out.splitlines()[1] == "window 32 4" and "only 4 different" in vmmod.loop_reason(out)
+    # An edit, a build and a test, forty times over: two calls repeat and the edit never does.
+    busy = [c for i in range(40) for c in (f"sed -i s/a/{i}/ game.py", "make", "./test")]
+    out = probe("working", busy)
+    assert out.splitlines()[1].startswith("window 32 ") and vmmod.loop_reason(out) is None
+    # A short session is never judged on its window.
+    out = probe("short", ["echo a", "echo b"] * 5)
+    assert out.splitlines()[1] == "window 10 2" and vmmod.loop_reason(out) is None
+    # Run 141: every call an `echo` with new wording, so the calls are all different.
+    praise = [f'cd ~/Work/dicey && echo "PROJECT COMPLETE {i}"' for i in range(30)]
+    out = probe("announcing", work + praise + ["cd ~/Work/dicey && ./bin/test && echo ok"] + praise[:3])
+    assert "of the agent's last 32 tool calls only printed text" in vmmod.loop_reason(out)
+    # Reading and writing are work, whatever else the command prints.
+    reads = [f"cat file{i}.txt && echo read {i}" for i in range(40)]
+    assert vmmod.loop_reason(probe("reading", reads)) is None
+    assert vmmod.prints_only('["bash",{"command":"cd x && echo done; exit"}]')
+    for busy_call in ('["bash",{"command":"echo hi > f.txt"}]', '["bash",{"command":"echo $(make)"}]',
+                      '["bash",{"command":"make && echo ok"}]', '["write",{"path":"a"}]',
+                      '["bash",{"command":"ls | wc -l"}]', "not json"):
+        assert not vmmod.prints_only(busy_call)

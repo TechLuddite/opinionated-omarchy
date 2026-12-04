@@ -516,12 +516,21 @@ def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False):
 
 
 def _pi_loop_probe(work):
-    """-> a command printing "<count> <call>" for the identical tool calls ending pi's record."""
+    """-> a command printing two lines about the tool calls ending pi's record.
+
+    "<count> <call>" for the run of identical calls at the end, then
+    "window <calls> <distinct>" for the last LOOP_WINDOW calls, then those calls
+    themselves, one "call <json>" line each. See vm.loop_reason.
+    """
+    window = vm.LOOP_WINDOW
     session = f"$(find {shlex.quote(work)}/session -name '*.jsonl' 2>/dev/null | head -1)"
-    return (f'f="{session}"; [ -n "$f" ] && jq -c \'select(.type == "message" and '
-            '.message.role == "assistant") | .message.content[]? | select(.type == "toolCall") '
-            f'| [.name, .arguments]\' "$f" | tail -n 60 | tac '
-            "| awk 'NR == 1 {last = $0} $0 != last {exit} {n++} END {print n + 0, last}'")
+    calls = ('jq -c \'select(.type == "message" and .message.role == "assistant") '
+             '| .message.content[]? | select(.type == "toolCall") | [.name, .arguments]\' "$f"')
+    return (f'f="{session}"; [ -n "$f" ] && {{ {calls} | tail -n {max(60, window)} | tac '
+            "| awk 'NR == 1 {last = $0} $0 != last {broke = 1} !broke {n++} "
+            f"NR <= {window} {{w++; if (!($0 in seen)) {{seen[$0] = 1; d++}}}} "
+            "END {print n + 0, last; print \"window\", w + 0, d + 0}'; "
+            f"{calls} | tail -n {window} | sed 's/^/call /'; }}")
 
 
 def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None, stock=False):
@@ -717,6 +726,10 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         stalled = getattr(machine, "stalled", None)
         if stalled:
             request["stalled"] = stalled
+        # "restarted" or "dead" when the desktop shell was not answering as this case began.
+        shell_state = getattr(machine, "shell_state", "up")
+        if shell_state != "up":
+            request["desktop_shell"] = shell_state
         # The window stays open. run_typed() closes it when this VM's next case starts,
         # so between turns each VM shows its last case and not an empty desktop.
 

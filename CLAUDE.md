@@ -230,7 +230,7 @@ lock trap under "Domain facts".
 | | |
 | --- | --- |
 | Domains | `opinionated-omarchy-test1` to `test4`. test3 and test4 are clones of test1's golden image, made on 2026-11-30 with `tools/clone-test-vm.sh` |
-| Version | **All four VMs are on the `rc` channel at `4.6.0rc3-1`, kernel `7.3.6-11-omarchy`, since 2026-12-03**, with pi 1.7.0, `omarchy-local-ai` 0.22.0 and the seven agent skills that release installs. They moved to `4.6.0rc3-1` on 2026-12-02 with kernel `7.3.6-10`. The channel then changed 12 packages under the same Omarchy version, the kernel and `omarchy-local-ai` 0.20.3 among them, and each VM was reset to its golden image, updated and saved again on 2026-12-03. The images from before that update are kept as `golden-testN-4.6.0rc3-1.qcow2`. opencode is not installed on these images. test1 was reinstalled from the 4.0.1 ISO that day and moved straight to the `rc` channel, and test2, test3 and test4 are copies of its golden image with their domain definitions and addresses kept. They share its machine id on purpose (see `tools/clone-test-vm.sh`). The reinstall, update, provision and save took about 20 minutes, and the copies a few more. Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The images used for runs 85 to 117 are kept as `golden-testN-4.6.0rc2-1-used.qcow2`, and the 4.5.0-3 ones as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and test3's is on nexus2 at `/srv/vms/golden-test3.qcow2`. The workstation has no current image of test3. The `golden-test4.qcow2` on the workstation is an older one. Until 2026-12-03 the file on nexus1 was a plain copy of test1's image, with test1's hostname and ssh host keys, so a reset from it brought test4 up as test1. `golden-test4-4.6.0rc3-1.qcow2` on nexus1 is that copy. `tools/golden-test-vm.sh` does not reach either remote host, so save and reset there by hand with `cp --reflink=always`, which works because both `/srv` volumes are XFS with reflink. The workstation itself is still on stable `4.5.0-3`. The `rc` channel moves without notice: it served rc2 on 2026-12-01 and rc3 a day later, so read `pacman -Q omarchy` on a VM before citing a release |
+| Version | **All four VMs are on the `rc` channel at `4.6.0rc3-1`, kernel `7.3.6-11-omarchy`, since 2026-12-03**, with pi 1.7.0, `omarchy-local-ai` 0.22.0 and the seven agent skills that release installs. They moved to `4.6.0rc3-1` on 2026-12-02 with kernel `7.3.6-10`. The channel then changed 12 packages under the same Omarchy version, the kernel and `omarchy-local-ai` 0.20.3 among them, and each VM was reset to its golden image, updated and saved again on 2026-12-03. The images from before that update are kept as `golden-testN-4.6.0rc3-1.qcow2`. opencode is not installed on these images. test1 was reinstalled from the 4.0.1 ISO that day and moved straight to the `rc` channel, and test2, test3 and test4 are copies of its golden image with their domain definitions and addresses kept. They share its machine id on purpose (see `tools/clone-test-vm.sh`). The reinstall, update, provision and save took about 20 minutes, and the copies a few more. Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The images used for runs 85 to 117 are kept as `golden-testN-4.6.0rc2-1-used.qcow2`, and the 4.5.0-3 ones as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and test3's is on nexus2 at `/srv/vms/golden-test3.qcow2`. The workstation has no current image of test3. The `golden-test4.qcow2` on the workstation is an older one. Until 2026-12-03 the file on nexus1 was a plain copy of test1's image, with test1's hostname and ssh host keys, so a reset from it brought test4 up as test1. `golden-test4-4.6.0rc3-1.qcow2` on nexus1 is that copy. Since 2026-12-03 `tools/golden-test-vm.sh` saves and resets these two on their own hosts, with `cp --reflink=always` over ssh, which works because both `/srv` volumes are XFS with reflink. A save on nexus1 was not tried, and the running disk there is not readable by the ssh user. The workstation itself is still on stable `4.5.0-3`. The `rc` channel moves without notice: it served rc2 on 2026-12-01 and rc3 a day later, so read `pacman -Q omarchy` on a VM before citing a release |
 | Spec | 4 GiB RAM, 4 vCPU, 60 GiB btrfs on virtio, UEFI (Limine needs an ESP) |
 | Network | libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP |
 | Console | VNC on `127.0.0.1:5901` to `:5904`, one port per VM |
@@ -397,7 +397,7 @@ context?** It has **two lanes**, and a bench declares which with `lane:`.
 
 ```sh
 cd skillbench && docker compose up -d --build     # http://127.0.0.1:8878
-./tests/run.sh                                    # 81 unit tests, run in the container
+./tests/run.sh                                    # 82 unit tests, run in the container
 ```
 
 Read [skillbench/README.md](skillbench/README.md) before changing it. The things that are
@@ -548,9 +548,14 @@ Twelve things here were each found by getting them wrong:
   and the game checks in `omarchy-agentic-stock-skills` fail on the shipped games too.
 - **A turn can fail to end in two ways, and both used to cost the full time limit.** An agent
   starts a game, an app or a server in the foreground and waits on a command that never returns,
-  or the model repeats one tool call. Since 2026-12-03 the runner looks once a minute and ends
+  or the model repeats one tool call, or rotates through a few. Since 2026-12-03 the runner looks once a minute and ends
   the case on either (`stall_reason` and `loop_reason` in `skillbench/app/vm.py`), recorded as
-  `agent stalled, ended after Ns` with the command. A case that sits idle is not evidence of
+  `agent stalled, ended after Ns` with the command. The rotation rule (the last 32 tool calls are 6 or
+  fewer different calls) was added after run 134, where qwen3-coder cycled four `echo` calls
+  for ten minutes, so runs before 135 could spend the full limit on that shape. A third rule
+  ends a case when 28 of the last 32 calls only print text, after run 141, where the same model
+  announced a finished task with a differently worded `echo` 100 times. The watch script also
+  missed a command that had replaced its shell (`xdg-open`, `./lapse`) until run 141. A case that sits idle is not evidence of
   slow inference: read the model server's log for requests before concluding that.
 - **One queue at a time.** Two scripts that each start runs put two runs on the same VMs, and
   both type into the same windows. Runs 110 to 113 were lost that way. Check
@@ -672,8 +677,37 @@ tools/bench-preflight.py canary        # one real typed case per VM of the loade
 tools/bench-preflight.py watch         # one line per event until the run ends
 tools/bench-preflight.py status        # one snapshot
 tools/bench-preflight.py stop <run>
+tools/bench-preflight.py round --state <file>   # a whole round with nobody watching
 python3 -m unittest discover -s tools/tests
 ```
+
+**`round` is how a round is run since 2026-12-03, and it needs nobody watching.** The first
+round of the one-model-per-VM layout was started by a shell script that stopped at the first
+failed check, and a person had to restart it four times in two hours. `round` does what that
+person did. For each model it starts the model's unit, and for each bench it resets the model's
+VM to its golden image, runs `check --fix`, runs the canary once per model, starts the run and
+watches it. It stops a run when no case has finished for the case limit plus ten minutes, when a
+VM ends three cases in a row on a setup error, when a VM or the model server stays down, and it
+restarts the container if the runner does not stop. A run counts when it ended as `done` with
+every case and no case ended on a typing, seed, VM or connection error. A case the runner ended
+on a loop, a stall or the limit is the model's behaviour and counts. A bench that does not count
+is reset and run once more, and after that the round goes on to the next bench. It holds the
+queue lock, so two rounds cannot type into the same windows. The state file records which run
+counts for each model and bench, so starting it again resumes. Run it as a user service so it
+outlives the session that started it, and read the summary at the end of its log:
+
+```sh
+systemd-run --user --unit=opinionated-omarchy-round --collect \
+  -p StandardOutput=append:<log> -p StandardError=append:<log> -p Environment=PATH=$PATH \
+  tools/bench-preflight.py round --state <file> [--models a,b] [--benches x,y] [--repeats N]
+```
+
+Resetting before every bench costs about two minutes each. It is there because the twelve
+stock-skills tasks leave apps, themes and widgets all over a machine: after run 141 test4 had no
+desktop shell and an altered packaged directory. `tools/golden-test-vm.sh` resets test3 and test4
+on their own hosts, which it reads from `~/.local/share/opinionated-omarchy/remote-hypervisors`,
+one `<number> <ssh host> <pool directory>` per line. The runner also restarts a dead desktop
+shell before each case and records `desktop_shell` on the case when it had to.
 
 `check` makes about 130 checks on the bench app, the container, the model server, the viewer
 windows and each VM, and `--fix` repairs what it can: the mirror terminal, a wrong theme, stray

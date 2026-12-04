@@ -8,6 +8,7 @@
     tools/bench-preflight.py watch [RUN]      # one line per event until the run ends
     tools/bench-preflight.py status [RUN]     # one snapshot of the same
     tools/bench-preflight.py stop RUN         # ask the runner to stop after the current case
+    tools/bench-preflight.py round            # a whole round with nobody watching
 
 Why it exists. Every item below was first seen by the operator on a screen in the middle
 of a run: a mirror terminal filling a VM's desktop, login notifications stacked over the
@@ -43,6 +44,15 @@ MODE = (1260, 640)
 STOCK_SKILLS = 7
 CANARY_BENCH = "preflight-canary"
 QUEUE_LOCK = os.path.expanduser("~/Scratchpad/claude/bench-queue.lock")
+GOLDEN = os.path.join(ROOT, "tools", "golden-test-vm.sh")
+# The agentic benches in the order a round runs them. The idle-lock work goes last.
+ROUND_BENCHES = ["omarchy-agentic-config", "omarchy-agentic-stale-advice", "omarchy-agentic-root-config",
+                 "omarchy-agentic-stock-skills", "linux-agentic-triage", "linux-agentic-deep-triage",
+                 "omarchy-agentic-published-wrong"]
+# Errors that are the setup's and not the model's. A case that carries one says nothing
+# about the model, so the bench is run again.
+SETUP_KINDS = ("typing", "seed", "vm", "other")
+HOLDING_QUEUE_LOCK = False
 
 PASS, FIXED, WARN, FAIL = "PASS", "FIXED", "WARN", "FAIL"
 
@@ -342,7 +352,7 @@ def host_checks(env, vms, want_model, speed=True):
             f"run {', '.join(str(x['id']) for x in live)} is running: a second run would type into the same windows")
     except Exception as e:
         add(False, "bench", "", f"the bench app does not answer at {API}: {e}")
-    rc, _ = sh(["flock", "-n", QUEUE_LOCK, "true"]) if os.path.exists(QUEUE_LOCK) else (0, "")
+    rc, _ = sh(["flock", "-n", QUEUE_LOCK, "true"]) if os.path.exists(QUEUE_LOCK) and not HOLDING_QUEUE_LOCK else (0, "")
     add(rc == 0, "no-queue", "no queue script holds the lock", f"a queue script holds {QUEUE_LOCK}")
 
     # A container that predates an edit runs the old code and the old addresses in silence.
@@ -885,6 +895,299 @@ def cmd_watch(args, env, vms, themes, once=False):
         time.sleep(args.every)
 
 
+# ------------------------------------------------------------------ round
+#
+# Everything a person did by hand during the first rounds, done by the tool: start the
+# model, reset the VM, check, fix, run the canary, start the run, watch it, stop a run
+# that has gone wrong, reset and run it again, and go on to the next bench when a second
+# attempt is no better. It never waits for a person. What it could not put right is in
+# the summary at the end and in the state file.
+
+def model_units():
+    """{alias: user unit} for every llama-*-bench unit, read from the unit's own --alias."""
+    out = {}
+    rc, listing = sh(["systemctl", "--user", "list-unit-files", "llama-*-bench.service", "--no-legend"])
+    for unit in re.findall(r"^(\S+\.service)", listing if rc == 0 else "", re.M):
+        m = re.search(r"--alias[ =](\S+)", sh(["systemctl", "--user", "cat", unit])[1])
+        if m:
+            out[m.group(1)] = unit
+    return out
+
+
+def hypervisors():
+    """{vm number: ssh host} for the VMs that run on another machine."""
+    path = f"{CONF}/remote-hypervisors"
+    if not os.path.exists(path):
+        return {}
+    return {l.split()[0]: l.split()[1] for l in open(path, encoding="utf-8").read().splitlines() if l.strip()}
+
+
+def virsh(vm, *words, timeout=60):
+    host = hypervisors().get(vm["n"])
+    if host:
+        return sh(["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host,
+                   "virsh", "-c", "qemu:///system", *words], timeout=timeout)
+    return sh(["sudo", "-n", "virsh", *words], timeout=timeout)
+
+
+def wait_for(test, seconds, every=3):
+    end = time.time() + seconds
+    while time.time() < end:
+        if test():
+            return True
+        time.sleep(every)
+    return False
+
+
+def reset_vm(vm, log=print):
+    """Throw a VM back to its golden image and wait for its desktop. True when it is up."""
+    dom = f"opinionated-omarchy-{vm['name']}"
+    off = lambda: virsh(vm, "domstate", dom)[1].strip() == "shut off"
+    ssh(vm["host"], "sudo systemctl poweroff", timeout=20)
+    if not wait_for(off, 90):
+        virsh(vm, "destroy", dom)             # its disk is about to be replaced anyway
+        if not wait_for(off, 30):
+            log(f"FAIL  {vm['name']} did not shut off")
+            return False
+    rc, out = sh([GOLDEN, "reset", vm["n"]], timeout=180)
+    if rc:
+        log(f"FAIL  {vm['name']} golden image reset: {out.strip()[-200:]}")
+        return False
+    virsh(vm, "start", dom)
+    up = lambda: parse_probe(ssh(vm["host"], WATCH_PROBE, timeout=30)[1]).get("compositor") == "ok"
+    if not wait_for(up, 240, every=5):
+        log(f"FAIL  {vm['name']} did not come back after the reset")
+        return False
+    time.sleep(30)                            # the shell, the login notifications, the viewer
+    log(f"INFO  {vm['name']} reset to its golden image")
+    return True
+
+
+def serve(model, log=print):
+    """Make the model server hold this model. The units conflict, so starting one stops the rest."""
+    if served_model()[0] == model:
+        return True
+    unit = model_units().get(model)
+    if not unit:
+        log(f"FAIL  no llama-*-bench unit serves {model}")
+        return False
+    sh(["systemctl", "--user", "start", unit], timeout=120)
+    if not wait_for(lambda: served_model()[0] == model, 420):
+        log(f"FAIL  {unit} did not come up with {model}: "
+            + sh(["journalctl", "--user", "-u", unit, "-n", "3", "--no-pager", "-o", "cat"])[1].strip()[-300:])
+        return False
+    log(f"INFO  {unit} serves {model}")
+    return True
+
+
+def setup_errors(cases):
+    return [c for c in cases if classify(c.get("error")) in SETUP_KINDS]
+
+
+def run_verdict(status, cases, expected):
+    """-> (ok, why). A run counts when it finished, has its cases and none failed on the setup."""
+    bad = setup_errors(cases)
+    if status != "done":
+        return False, f"ended as {status}"
+    if len(cases) < expected:
+        return False, f"{len(cases)} of {expected} cases"
+    if bad:
+        return False, f"{len(bad)} cases ended on a setup error, the first: {(bad[0].get('error') or '')[:140]}"
+    return True, f"{len(cases)} cases"
+
+
+class Watchdog:
+    """Decides when a run in progress has to be stopped. Fed one snapshot at a time."""
+
+    def __init__(self, limit, vms, now):
+        self.limit, self.vms = limit, vms
+        self.cases, self.progress = 0, now
+        self.since = {}
+
+    def held(self, key, bad, now, hold):
+        if not bad:
+            self.since.pop(key, None)
+            return False
+        return now - self.since.setdefault(key, now) >= hold
+
+    def reason(self, s, now):
+        """Why this run must be stopped now, or None."""
+        cases = s["cases"]
+        if len(cases) != self.cases:
+            self.cases, self.progress = len(cases), now
+        # A case cannot take longer than its limit, plus the seed, the restore and the grading.
+        if now - self.progress > self.limit + 600:
+            return f"no case has finished for {now - self.progress:.0f} s"
+        vm_of = vm_names(self.vms)
+        for v in self.vms:
+            mine = [c for c in cases if who(c, vm_of) == v["name"]]
+            if len(mine) >= 3 and all(classify(c.get("error")) in SETUP_KINDS for c in mine[-3:]):
+                return f"{v['name']} ended three cases in a row on a setup error"
+            p = s["vms"].get(v["name"]) or {}
+            if self.held(f"{v['name']} ssh", not p, now, 300):
+                return f"{v['name']} has not answered ssh for five minutes"
+            if p and self.held(f"{v['name']} compositor", p.get("compositor") != "ok", now, 180):
+                return f"{v['name']}: Hyprland has not answered for three minutes"
+        if self.held("model", s["alias"] is None, now, 240):
+            return "the model server has not answered for four minutes"
+        return None
+
+
+def supervise(run, vms, limit, log):
+    """Watch one run to its end. -> (status, cases, why it was stopped or None)."""
+    dog, stopped, restarted_model = Watchdog(limit, vms, time.time()), None, False
+    while True:
+        time.sleep(30)
+        try:
+            s = snapshot(run, vms)
+        except Exception as e:
+            log(f"WARN  run {run}: no snapshot: {str(e)[:120]}")
+            if dog.held("bench", True, time.time(), 600):
+                sh(["sudo", "-n", "docker", "compose", "-f", COMPOSE, "restart"], timeout=180)
+                time.sleep(30)
+                return "lost", [], "the bench app stopped answering and was restarted"
+            continue
+        dog.held("bench", False, time.time(), 0)
+        if not s["info"]["running"] and s["info"]["status"] != "running":
+            return s["info"]["status"], s["cases"], stopped
+        if s["alias"] is None and not restarted_model:
+            restarted_model = True
+            unit = model_units().get(s["info"]["models"][0])
+            log(f"WARN  run {run}: the model server does not answer, restarting {unit}")
+            sh(["systemctl", "--user", "restart", unit], timeout=120)
+        why = None if stopped else dog.reason(s, time.time())
+        if why:
+            stopped = why
+            log(f"WARN  run {run}: stopping it: {why}")
+            try:
+                http(f"{API}/api/runs/{run}/stop", {})
+            except Exception:
+                pass
+            stop_at = time.time()
+        if stopped and time.time() - stop_at > limit + 300:
+            # The runner stops between cases, and this one never reached the gap.
+            log(f"WARN  run {run}: the runner did not stop, restarting the container")
+            sh(["sudo", "-n", "docker", "compose", "-f", COMPOSE, "restart"], timeout=180)
+            wait_for(lambda: sh(["curl", "-sf", "-m", "5", f"{API}/readyz"])[0] == 0, 180)
+            return "lost", s["cases"], stopped
+
+
+def expected_cases(bench, vms, env):
+    """How many cases one repeat of a bench is on these VMs, or 0 when it cannot be told."""
+    try:
+        tasks = next(b["tasks"] for b in http(f"{API}/api/benches")["benches"] if b["name"] == bench)
+    except Exception:
+        return 0
+    return count_cases(tasks, vms, env)
+
+
+def count_cases(tasks, vms, env):
+    skip = set((env.get("SB_TYPED_SKIP_TASKS") or "").split(","))
+    return len([t for t in tasks if t not in skip]) * sum(len(v["variant"].split("|")) for v in vms)
+
+
+def cmd_round(args, env, vms, themes):
+    global HOLDING_QUEUE_LOCK
+    import fcntl
+    os.makedirs(os.path.dirname(QUEUE_LOCK), exist_ok=True)
+    lock = open(QUEUE_LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("another round holds the queue lock: one queue at a time")
+        return 1
+    HOLDING_QUEUE_LOCK = True
+
+    def log(msg):
+        print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
+
+    models = args.models.split(",") if args.models else list(dict.fromkeys(v["model"] for v in vms if v["model"]))
+    benches = args.benches.split(",") if args.benches else ROUND_BENCHES
+    state = {}
+    if args.state and os.path.exists(args.state):
+        state = json.load(open(args.state, encoding="utf-8"))
+
+    def save():
+        if args.state:
+            with open(args.state, "w", encoding="utf-8", newline="\n") as fh:
+                json.dump(state, fh, indent=1)
+
+    params = {"thinking": "off", "agent_timeout": args.timeout, "input": "typed"}
+    canaried = set()
+    for model in models:
+        mine = [v for v in vms if v["model"] == model]
+        if not mine:
+            log(f"FAIL  no VM in SB_VM_MODELS runs {model}, skipped")
+            continue
+        for bench in benches:
+            key = f"{model} {bench}"
+            if state.get(key, {}).get("ok"):
+                log(f"INFO  {key}: run {state[key]['run']} already counts, skipped")
+                continue
+            entry = state.setdefault(key, {"ok": False, "attempts": []})
+            for attempt in range(1, args.attempts + 1):
+                note = None
+                if running_runs():
+                    log("WARN  a run is already in progress, waiting for it")
+                    wait_for(lambda: not running_runs(), 4 * 3600, every=30)
+                if not serve(model, log):
+                    note = "the model server did not start"
+                elif not args.no_reset and not all([reset_vm(v, log) for v in mine]):
+                    note = "a VM did not come back from its reset"
+                else:
+                    ns = argparse.Namespace(model=model, fix=True, fast=True, verbose=False, shots=None)
+                    if cmd_check(ns, env, vms, themes) and cmd_check(ns, env, vms, themes):
+                        note = "the pre-run check failed twice"
+                    elif model not in canaried or attempt > 1:
+                        if cmd_canary(argparse.Namespace(model=model, timeout=240), env, vms, themes):
+                            note = "the canary failed"
+                        else:
+                            canaried.add(model)
+                if note:
+                    log(f"WARN  {key} attempt {attempt}: {note}")
+                    entry["attempts"].append({"run": None, "why": note})
+                    save()
+                    canaried.discard(model)
+                    continue
+                want = expected_cases(bench, mine, env) * args.repeats
+                try:
+                    run = http(f"{API}/api/runs", {"bench": bench, "models": [model], "variants": ["none"],
+                                                   "repeats": args.repeats, "params": params})["run_id"]
+                except Exception as e:
+                    detail = e.read().decode()[:200] if hasattr(e, "read") else str(e)[:200]
+                    log(f"WARN  {key} attempt {attempt}: the bench refused the run: {detail}")
+                    entry["attempts"].append({"run": None, "why": f"refused: {detail}"})
+                    save()
+                    continue
+                log(f"INFO  {key}: run {run} started, attempt {attempt}, {want} cases expected")
+                status, cases, stopped = supervise(run, mine, args.timeout, log)
+                ok, why = run_verdict(status, cases, want)
+                if stopped:
+                    ok, why = False, f"stopped: {stopped}"
+                passed = sum(1 for c in cases for g in c["checks"] if g["passed"])
+                total = sum(len(c["checks"]) for c in cases)
+                ended = sum(1 for c in cases if classify(c.get("error")) == "timeout")
+                log(f"{'INFO ' if ok else 'WARN '} {key}: run {run} {'counts' if ok else 'does not count'}: {why}; "
+                    f"{passed}/{total} checks, {ended} cases ended by a rule or the limit")
+                entry["attempts"].append({"run": run, "why": why, "checks": [passed, total]})
+                entry.update(ok=ok, run=run)
+                save()
+                if ok:
+                    break
+                canaried.discard(model)
+            else:
+                log(f"FAIL  {key}: no attempt counted, going on")
+    log("ROUND summary")
+    bad = 0
+    for key, e in state.items():
+        last = e["attempts"][-1] if e["attempts"] else {}
+        bad += not e["ok"]
+        log(f"  {'ok  ' if e['ok'] else 'FAIL'} {key}: run {e.get('run')}, {len(e['attempts'])} attempt(s), "
+            f"{last.get('why')}" + (f", {last['checks'][0]}/{last['checks'][1]} checks" if last.get("checks") else ""))
+    log(f"ROUND done: {len(state) - bad} of {len(state)} benches count")
+    return 2 if bad else 0
+
+
 def cmd_stop(args, env, vms, themes):
     print(http(f"{API}/api/runs/{args.run}/stop", {}))
     return 0
@@ -912,6 +1215,14 @@ def main(argv=None):
         c.add_argument("--wait", type=int, default=120, help="seconds to wait for a run to start")
     c = sub.add_parser("stop")
     c.add_argument("run", type=int)
+    c = sub.add_parser("round", help="run a whole round unattended")
+    c.add_argument("--models", help="comma separated aliases, default every model in SB_VM_MODELS")
+    c.add_argument("--benches", help="comma separated, default the seven agentic benches")
+    c.add_argument("--repeats", type=int, default=1)
+    c.add_argument("--timeout", type=int, default=900, help="seconds per case")
+    c.add_argument("--attempts", type=int, default=2, help="tries per bench before going on")
+    c.add_argument("--state", metavar="FILE", help="what has run, so a second start resumes")
+    c.add_argument("--no-reset", action="store_true", help="do not reset the VM before each bench")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)      # a log file must show progress as it happens
     env = compose_env(open(COMPOSE, encoding="utf-8").read())
@@ -919,7 +1230,8 @@ def main(argv=None):
     themes = parse_themes(open(STANDARD, encoding="utf-8").read())
     if args.cmd == "status":
         return cmd_watch(args, env, vms, themes, once=True)
-    return {"check": cmd_check, "canary": cmd_canary, "watch": cmd_watch, "stop": cmd_stop}[args.cmd](args, env, vms, themes)
+    return {"check": cmd_check, "canary": cmd_canary, "watch": cmd_watch, "stop": cmd_stop,
+            "round": cmd_round}[args.cmd](args, env, vms, themes)
 
 
 if __name__ == "__main__":

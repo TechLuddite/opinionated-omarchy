@@ -119,5 +119,78 @@ class Watch(unittest.TestCase):
         self.assertIsNone(bp.classify(None))
 
 
+def case(vm_variant="none", error=None, passed=1, model="m@pi"):
+    return {"id": 1, "model": model, "variant": vm_variant, "task_id": "t", "error": error,
+            "checks": [{"passed": bool(passed)}], "latency_s": 10}
+
+
+class Round(unittest.TestCase):
+    """The decisions `round` makes in place of a person."""
+
+    VMS = [dict(VM, variant="none|stock")]
+
+    def snap(self, cases, vm=None, alias="m"):
+        return {"cases": cases, "alias": alias, "vms": {"test3": {"compositor": "ok"} if vm is None else vm}}
+
+    def test_a_run_counts_only_when_it_finished_whole_and_the_setup_held(self):
+        good = [case(), case("stock")]
+        self.assertEqual(bp.run_verdict("done", good, 2), (True, "2 cases"))
+        self.assertFalse(bp.run_verdict("aborted", good, 2)[0])
+        self.assertFalse(bp.run_verdict("done", good[:1], 2)[0])
+        typed = [case(), case("stock", error="the prompt did not arrive intact")]
+        ok, why = bp.run_verdict("done", typed, 2)
+        self.assertFalse(ok)
+        self.assertIn("setup error", why)
+
+    def test_a_case_the_runner_ended_is_the_models_and_still_counts(self):
+        for error in ("agent stalled, ended after 63s: the agent made the same tool call 41 times",
+                      "agent exceeded 900s", "the model ran out of context"):
+            self.assertEqual(bp.setup_errors([case(error=error)]), [], error)
+            self.assertTrue(bp.run_verdict("done", [case(error=error)], 1)[0], error)
+        for error in ("seed failed: mount exit 32", "test3 not reachable", "Connection error."):
+            self.assertEqual(len(bp.setup_errors([case(error=error)])), 1, error)
+
+    def test_cases_are_counted_from_the_tasks_the_skips_and_the_variants(self):
+        env = {"SB_TYPED_SKIP_TASKS": "idle-lock-not-hypridle"}
+        self.assertEqual(bp.count_cases(["a", "idle-lock-not-hypridle"], self.VMS, env), 2)
+        self.assertEqual(bp.count_cases(["a", "b", "c"], self.VMS, {}), 6)
+
+    def test_the_watchdog_stops_a_run_that_makes_no_progress(self):
+        dog = bp.Watchdog(900, self.VMS, now=0)
+        self.assertIsNone(dog.reason(self.snap([]), 1400))
+        self.assertIn("no case has finished", dog.reason(self.snap([]), 1501))
+        dog = bp.Watchdog(900, self.VMS, now=0)
+        self.assertIsNone(dog.reason(self.snap([case()]), 1400))        # a case landed
+        self.assertIsNone(dog.reason(self.snap([case()]), 2800))        # so the clock restarted
+        self.assertIn("no case has finished", dog.reason(self.snap([case()]), 2901))
+
+    def test_the_watchdog_stops_on_three_setup_errors_in_a_row_and_not_on_model_errors(self):
+        dog = bp.Watchdog(900, self.VMS, now=0)
+        seeds = [case(error="seed failed")] * 3
+        self.assertIn("three cases in a row", dog.reason(self.snap(seeds), 10))
+        loops = [case(error="agent stalled, ended after 63s")] * 5
+        self.assertIsNone(bp.Watchdog(900, self.VMS, now=0).reason(self.snap(loops), 10))
+        mixed = [case(error="seed failed"), case(), case(error="seed failed"), case(error="seed failed")]
+        self.assertIsNone(bp.Watchdog(900, self.VMS, now=0).reason(self.snap(mixed), 10))
+
+    def test_the_watchdog_waits_before_it_calls_a_vm_or_the_model_dead(self):
+        dog = bp.Watchdog(900, self.VMS, now=0)
+        dead = self.snap([], vm={"compositor": "dead"})
+        self.assertIsNone(dog.reason(dead, 10))
+        self.assertIsNone(dog.reason(dead, 100))
+        self.assertIn("Hyprland", dog.reason(dead, 200))
+        dog = bp.Watchdog(900, self.VMS, now=0)
+        self.assertIsNone(dog.reason(dead, 10))
+        self.assertIsNone(dog.reason(self.snap([]), 100))               # it came back
+        self.assertIsNone(dog.reason(dead, 200))                        # so the hold starts again
+        dog = bp.Watchdog(900, self.VMS, now=0)
+        self.assertIsNone(dog.reason(self.snap([], alias=None), 10))
+        self.assertIn("model server", dog.reason(self.snap([], alias=None), 260))
+
+    def test_the_round_runs_the_idle_lock_bench_last(self):
+        self.assertEqual(bp.ROUND_BENCHES[-1], "omarchy-agentic-published-wrong")
+        self.assertEqual(len(set(bp.ROUND_BENCHES)), 7)
+
+
 if __name__ == "__main__":
     unittest.main()
