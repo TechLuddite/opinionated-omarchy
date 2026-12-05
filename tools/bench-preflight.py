@@ -40,7 +40,7 @@ STANDARD = os.path.join(ROOT, "tools", "standard-desktop.sh")
 CONF = os.path.expanduser("~/.local/share/opinionated-omarchy")
 API = os.environ.get("SB_API", "http://127.0.0.1:8878")
 SSH_USER = "techluddite"
-MODE = (1260, 640)
+MODE = (1260, 640)   # the default. SB_VM_SCREEN in compose.yaml overrides it, see screen_mode
 STOCK_SKILLS = 7
 CANARY_BENCH = "preflight-canary"
 QUEUE_LOCK = os.path.expanduser("~/Scratchpad/claude/bench-queue.lock")
@@ -62,6 +62,12 @@ PASS, FIXED, WARN, FAIL = "PASS", "FIXED", "WARN", "FAIL"
 def compose_env(text):
     """The SB_* values of compose.yaml, as {name: value}."""
     return dict(re.findall(r'^\s+(SB_[A-Z_]+):\s*"?([^"\n]*)"?\s*$', text, re.M))
+
+
+def screen_mode(env):
+    """(width, height) of a VM's screen from SB_VM_SCREEN, or the default."""
+    m = re.fullmatch(r"(\d+)x(\d+)", env.get("SB_VM_SCREEN", "").strip())
+    return (int(m.group(1)), int(m.group(2))) if m else MODE
 
 
 def parse_pairs(raw):
@@ -173,6 +179,10 @@ p mirror "$(systemctl --user is-active bench-mirror.service 2>/dev/null)/$(syste
 p tmux "$(tmux has-session -t bench 2>/dev/null && echo yes || echo no)"
 p theme "$(cat ~/.local/state/omarchy/current/theme.name 2>/dev/null)"
 p bar "$([ -e ~/.local/state/omarchy/toggles/bar-off ] && echo off || echo on)"
+# The golden images hide the dock and keep the bar opaque. A bench that restores the
+# packaged shell.json brings back a dock and a see-through bar, as on test4 on 2026-12-04.
+p dock "$(jq -r '.dock.visibility // "shown"' ~/.config/omarchy/shell.json 2>/dev/null)"
+p bar_look "$(jq -r 'if .bar.transparent == true or .bar.background == "none" then "transparent" else "opaque" end' ~/.config/omarchy/shell.json 2>/dev/null)"
 missing=""; for t in wtype grim foot jq tmux pi curl; do command -v $t >/dev/null || missing="$missing $t"; done
 p missing_tools "$missing"
 sudo -n true 2>/dev/null && p sudo ok || p sudo no
@@ -212,6 +222,11 @@ VM_FIXES = {
                 "hyprctl dispatch \"hl.dsp.window.close({ window = \\\"address:$a\\\" })\" >/dev/null 2>&1; done; sleep 1"),
     # The theme switch restarts parts of the shell. Give it time before anything else
     # touches the session: a mode change during the switch has hung Hyprland here.
+    # The shell watches shell.json, so the edit shows without a restart. Written in place,
+    # because the file's mode is 600 and a rename would replace it.
+    "desk": "f=~/.config/omarchy/shell.json; t=$(mktemp) && "
+            "jq '.dock.visibility=\"hidden\" | .bar.transparent=false | del(.bar.background)' $f > $t && "
+            "cat $t > $f; rm -f $t; sleep 3",
     "theme": "timeout 60 omarchy-theme-set @THEME@ >/dev/null 2>&1; sleep 6",
 }
 
@@ -220,7 +235,7 @@ def parse_probe(out):
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
 
-def judge_vm(vm, f, themes, served, host_now):
+def judge_vm(vm, f, themes, served, host_now, mode=MODE):
     """[(status, check id, message, fix id or None)] for one VM's probe output."""
     r = []
 
@@ -233,8 +248,8 @@ def judge_vm(vm, f, themes, served, host_now):
     add(f.get("compositor") == "ok", "compositor", "Hyprland answers",
         "Hyprland does not answer; reboot the VM")
     if f.get("compositor") == "ok":
-        add(f.get("mode") == "%dx%d" % MODE, "mode", f.get("mode", ""),
-            f"screen is {f.get('mode')}, expected {MODE[0]}x{MODE[1]}: set <resolution> in the libvirt domain")
+        add(f.get("mode") == "%dx%d" % mode, "mode", f.get("mode", ""),
+            f"screen is {f.get('mode')}, expected {mode[0]}x{mode[1]}: set <resolution> in the libvirt domain")
         add(f.get("config_errors") == "0", "config", "no Hyprland config errors",
             f"Hyprland reports {f.get('config_errors')} config error lines")
         wins = [w for w in json.loads(f.get("windows") or "[]") if w != "sb-harness"]
@@ -251,6 +266,10 @@ def judge_vm(vm, f, themes, served, host_now):
         add(f.get("theme") == theme_slug(want_theme), "theme", want_theme,
             f"theme is {f.get('theme')!r}, the standard for {vm['name']} is {want_theme!r}", "theme")
     add(f.get("bar") == "on", "bar", "bar on", "the bar is off", "bar")
+    add(f.get("dock") == "hidden", "dock", "dock hidden",
+        f"the dock is {f.get('dock') or 'unknown'}: the standard desktop has none", "desk")
+    add(f.get("bar_look") == "opaque", "bar-look", "bar opaque",
+        f"the bar is {f.get('bar_look') or 'unknown'}: the standard desktop's bar is opaque", "desk")
     add(not f.get("missing_tools", "x").strip(), "tools", "typing tools present",
         f"missing on the VM:{f.get('missing_tools')}")
     add(f.get("sudo") == "ok", "sudo", "passwordless sudo", "sudo -n fails; re-run tools/provision-bench-vm.sh")
@@ -442,10 +461,10 @@ def host_checks(env, vms, want_model, speed=True):
             f"viewer windows point at addresses no VM has: {', '.join(stale)}", "window-stale")
         add(len(spaces) <= 1, "window-workspace", "all viewers on one workspace",
             f"viewers are spread over workspaces {sorted(spaces)}", "window-gather")
-        if len(vms) == 4 and len(spaces) == 1 and all(len(wins.get(v["host"], [])) == 1 for v in vms):
-            order, want = grid_order(vms, wins), [v["name"] for v in vms]
-            add(order == want, "window-grid", "viewers in a two by two grid: " + ", ".join(want),
-                "the viewers are not a two by two grid" if order is None else
+        if len(vms) in GRIDS and len(spaces) == 1 and all(len(wins.get(v["host"], [])) == 1 for v in vms):
+            order, want, shape = grid_order(vms, wins), [v["name"] for v in vms], GRIDS[len(vms)][2]
+            add(order == want, "window-grid", f"viewers {shape}: " + ", ".join(want),
+                f"the viewers are not {shape}" if order is None else
                 f"the grid reads {', '.join(order)}, the standard is {', '.join(want)}", "window-grid")
     rc, out = sh(["systemctl", "--user", "is-active", "opinionated-omarchy-gliff-keepalive.service"])
     add(out.strip() == "active", "keepalive", "viewer keepalive running", "the viewer keepalive service is not active",
@@ -473,18 +492,24 @@ def hypr(lua):
     return subprocess.run(["hyprctl", "dispatch", lua], capture_output=True, text=True, env=hypr_env())
 
 
-def grid_cells(wins):
-    """The four cells of a two by two grid over the area the windows cover, or None.
+# The standard layouts, by number of VMs: (columns, rows, what to call it).
+GRIDS = {4: (2, 2, "in a two by two grid"), 2: (2, 1, "side by side")}
 
-    Returns [(x, y)] in reading order when the windows are four tiles of one size in two
-    columns and two rows. Anything else is not the standard layout.
+
+def grid_cells(wins):
+    """The cells of the standard layout over the area the windows cover, or None.
+
+    Returns [(x, y)] in reading order when the windows are tiles of one size in the
+    columns and rows GRIDS gives for that many windows: two by two for four, two columns
+    in one row for two. Anything else is not a standard layout.
     """
-    if len(wins) != 4:
+    if len(wins) not in GRIDS:
         return None
+    cols, rows, _ = GRIDS[len(wins)]
     xs = sorted({c["at"][0] for c in wins})
     ys = sorted({c["at"][1] for c in wins})
     sizes = {(round(c["size"][0] / 8), round(c["size"][1] / 8)) for c in wins}
-    if len(xs) != 2 or len(ys) != 2 or len(sizes) != 1 or len({tuple(c["at"]) for c in wins}) != 4:
+    if len(xs) != cols or len(ys) != rows or len(sizes) != 1 or len({tuple(c["at"]) for c in wins}) != len(wins):
         return None
     return [(x, y) for y in ys for x in xs]
 
@@ -500,20 +525,23 @@ def grid_order(vms, wins):
 
 
 def arrange_grid(vms):
-    """Put the four viewers in a two by two grid, in the order SB_VMS lists them.
+    """Put the viewers in the standard layout, in the order SB_VMS lists them.
 
-    The windows are tiled, and where a tile lands depends on which window had focus and
-    where the pointer was. So this takes the windows off the workspace, brings them back
-    one at a time with the window to split focused, and then swaps neighbours until the
-    order is right. Each step is checked against what Hyprland reports.
+    Four viewers make a two by two grid and two stand side by side. The windows are
+    tiled, and where a tile lands depends on which window had focus and where the pointer
+    was. So this takes the windows off the workspace, brings them back one at a time with
+    the window to split focused, and then swaps neighbours until the order is right. Each
+    step is checked against what Hyprland reports.
     """
     def current():
         wins = viewer_windows() or {}
         return [(v["name"], wins[v["host"]][0]) for v in vms if len(wins.get(v["host"], [])) == 1]
 
     mine = current()
-    if len(mine) != 4 or len(vms) != 4:
+    count = len(vms)
+    if count not in GRIDS or len(mine) != count:
         return False
+    cols = GRIDS[count][0]
     ids = [c["workspace"]["id"] for _, c in mine]
     home = max(set(ids), key=ids.count)
     addr = {name: c["address"] for name, c in mine}
@@ -533,15 +561,15 @@ def arrange_grid(vms):
             hypr(f'hl.dsp.window.move({{ workspace = "{home}", follow = false, window = "address:{addr[n]}" }})')
             time.sleep(0.6)
     # Neighbour swaps until the order is the wanted one. Twelve is more than any order needs.
-    want = [names[0], names[1], names[2], names[3]]
+    want = list(names)
     for _ in range(12):
         order = grid_order(vms, viewer_windows() or {})
         if order is None or order == want:
             break
-        i = next(k for k in range(4) if order[k] != want[k])
+        i = next(k for k in range(count) if order[k] != want[k])
         j = order.index(want[i])
         # Bring want[i] toward cell i: across first, then up.
-        direction = "l" if j % 2 > i % 2 else "r" if j % 2 < i % 2 else "u"
+        direction = "l" if j % cols > i % cols else "r" if j % cols < i % cols else "u"
         hypr(f'hl.dsp.focus({{ window = "address:{addr[want[i]]}" }})')
         hypr(f'hl.dsp.window.swap({{ direction = "{direction}" }})')
         time.sleep(0.4)
@@ -619,7 +647,7 @@ def run_checks(env, vms, themes, want_model, speed=True):
         if f is None:
             rows.append((vm["name"], FAIL, "ssh", f"no ssh to {vm['host']}", None))
             continue
-        rows += [(vm["name"],) + x for x in judge_vm(vm, f, themes, served, now)]
+        rows += [(vm["name"],) + x for x in judge_vm(vm, f, themes, served, now, screen_mode(env))]
     rows += [("all VMs",) + x for x in cross_vm(facts)]
     return rows
 

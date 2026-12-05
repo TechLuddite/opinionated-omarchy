@@ -16,7 +16,7 @@ VM = {"name": "test3", "n": "3", "host": "172.20.20.7", "agent": "pi", "variant"
 GOOD = {
     "hostname": "opinionated-omarchy-test3", "compositor": "ok", "mode": "1260x640", "config_errors": "0",
     "windows": "[]", "locked": "no", "idle_enabled": "false", "mirror": "inactive/disabled", "tmux": "yes",
-    "theme": "kanagawa", "bar": "on", "missing_tools": "", "sudo": "ok", "skills_mount": "", "skills": "7",
+    "theme": "kanagawa", "bar": "on", "dock": "hidden", "bar_look": "opaque", "missing_tools": "", "sudo": "ok", "skills_mount": "", "skills": "7",
     "altered": "0", "agents": "0", "pacman_lock": "no", "webgl_flags": "3", "kernel_running": "7.3.6-11-omarchy",
     "kernel_installed": "7.3.6-11", "disk_free_gib": "37", "mem_avail_mib": "2500", "now": "1000", "viewer": "1",
     "home": ".config Documents .pi", "models": "m", "notifications_cleared": "0",
@@ -29,11 +29,21 @@ def failed(facts, model="m"):
             if status in (bp.FAIL, bp.WARN)}
 
 
+class Desk(unittest.TestCase):
+    def test_a_dock_and_a_see_through_bar_are_faults_with_one_fix(self):
+        self.assertEqual(failed(GOOD), {})
+        bad = failed({**GOOD, "dock": "shown", "bar_look": "transparent"})
+        self.assertEqual(bad, {"dock": (bp.FAIL, "desk"), "bar-look": (bp.FAIL, "desk")})
+        self.assertIn("desk", bp.VM_FIXES)
+
+
 class Config(unittest.TestCase):
     def test_the_repository_files_parse(self):
         env = bp.compose_env(__import__("pathlib").Path(bp.COMPOSE).read_text(encoding="utf-8"))
         vms = bp.parse_vms(env)
-        self.assertEqual([v["name"] for v in vms], ["test1", "test2", "test3", "test4"])
+        self.assertIn(len(vms), bp.GRIDS, "the viewers need a standard layout for this many VMs")
+        self.assertEqual(len({v["name"] for v in vms}), len(vms))
+        self.assertNotEqual(bp.screen_mode(env), None)
         self.assertTrue(all(v["agent"] and v["variant"] and v["model"] for v in vms))
         self.assertTrue(set(v["model"] for v in vms) <= set(bp.parse_openai_models(env)))
         themes = bp.parse_themes(__import__("pathlib").Path(bp.STANDARD).read_text(encoding="utf-8"))
@@ -103,6 +113,20 @@ class Grid(unittest.TestCase):
         self.assertEqual(bp.grid_order(vms, wins), ["test1", "test2", "test3", "test4"])
         wins["a"], wins["d"] = wins["d"], wins["a"]
         self.assertEqual(bp.grid_order(vms, wins), ["test4", "test2", "test3", "test1"])
+
+    def test_two_tall_windows_side_by_side_read_in_order(self):
+        wins = {"a": [self.win(12, 42, 1261, 1386)], "b": [self.win(1287, 42, 1261, 1386)]}
+        vms = [{"name": "test3", "host": "a"}, {"name": "test4", "host": "b"}]
+        self.assertEqual(bp.grid_order(vms, wins), ["test3", "test4"])
+        wins["a"], wins["b"] = wins["b"], wins["a"]
+        self.assertEqual(bp.grid_order(vms, wins), ["test4", "test3"])
+
+    def test_two_stacked_windows_are_not_side_by_side(self):
+        self.assertIsNone(bp.grid_cells([self.win(12, 42, 2536, 686), self.win(12, 742, 2536, 686)]))
+
+    def test_the_screen_mode_comes_from_the_compose_file(self):
+        self.assertEqual(bp.screen_mode({"SB_VM_SCREEN": "1260x1340"}), (1260, 1340))
+        self.assertEqual(bp.screen_mode({}), (1260, 640))
 
     def test_one_tall_window_is_not_a_grid(self):
         wins = [self.win(12, 42), self.win(1287, 42, 1261, 1386), self.win(12, 742, 626), self.win(652, 742, 621)]
