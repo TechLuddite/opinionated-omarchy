@@ -24,8 +24,10 @@
 #   - the bar, which earlier bench cases left switched off in the golden images.
 #   - a leftover custom theme from the same cases.
 #
-# The screen resolution is not set here. 1260x640 is the preferred mode of each VM's
-# video device, in its libvirt definition, so it survives a Hyprland reload.
+# The screen resolution is not set here. It is the preferred mode of each VM's video
+# device, in its libvirt definition, so it survives a Hyprland reload: 1260x640 for four
+# VMs in a two by two grid, 1260x1340 for two tall VMs side by side. SB_VM_SCREEN in
+# skillbench/compose.yaml names the one in use.
 #
 # Run it with the VMs up and logged in. It changes only user-level state, so
 # save a golden image afterwards if the look should survive a reset.

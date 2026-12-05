@@ -456,6 +456,38 @@ A run with `params.input: "typed"` does this for any bench, chat or agentic. The
 paths above still exist and are what every run up to 56 used. Runs 57 and later that carry
 `"input": "typed"` in their params are a new series and are not comparable to them.
 
+**Two VMs, side by side, since 2026-12-04**, chosen by the operator: Inkling 2 Mini IQ3_S
+against Qwen4. Both VMs run on the Ryzen 7 2700 hosts, so their timings compare with each other,
+and test1 and test2 are shut off to free the workstation.
+
+| VM | Host | Harness | Variants | Model, served by llama.cpp | Alias | Unit | Theme |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| test3 | nexus2 | pi | `none`, `stock` | Inkling 2 Mini GSQ-RCO-IQ3_S, 131K | `inkling-2-mini-iq3s-131k-low` | `llama-inkling-iq3s-bench` | Kanagawa |
+| test4 | nexus1 | pi | `none`, `stock` | Qwen4 35B A3B UD-IQ4_XS, 131K | `qwen4-35b-a3b-iq4xs-131k-low` | `llama-qwen4-bench` | Everforest |
+
+Four things to know about this layout:
+
+- **The screens are tall.** Each VM's libvirt domain carries `<resolution x='1260' y='1340'/>`,
+  which is the picture area of one of two viewers side by side on the 2560x1440 monitor.
+  `SB_VM_SCREEN` in `skillbench/compose.yaml` names the screen, the runner sizes the harness
+  window from it (1180x1234 here) and `bench-preflight.py` checks each VM against it. To go back
+  to four VMs, restore the four VM lines kept as comments in `compose.yaml`, set `SB_VM_SCREEN`
+  to `1260x640` and set the same resolution in each domain. The 1260x640 definitions of test3 and
+  test4 are saved on their hosts as `~/opinionated-omarchy-testN-1260x640.xml`.
+- **The models still take turns.** The two sets of weights do not fit on the card together, so
+  one run is one model, as before, and the other VM shows its last case.
+- **Qwen4 runs on a newer llama.cpp.** `llama-qwen4-bench.service` uses tag b12994, built in
+  `~/Projects/llama.cpp-b12994`, because the flags that keep the model's n-gram table off the
+  card arrived after b12864. The weights are `unsloth/Qwen4-35B-A3B-GGUF` `UD-IQ4_XS`, two
+  files checked against the repository's sha256. The second file is the 10.73 GiB n-gram table,
+  read from SSD on demand with `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`.
+  The KV cache is q8_0, because an F16 cache at 131072 tokens ran the card out of memory. Loaded,
+  the card holds 23.5 of 24 GiB. Sampling is the vendor's thinking-mode set (temperature 1.0,
+  top-p 0.95, top-k 20), reasoning effort is low as on the Inkling units, and the built-in MTP
+  drafter is off and unmeasured. The Inkling unit stays on b12864.
+- **Inkling IQ3_S on test3 is a new series.** Runs 164 to 170 ran it on test2, on the
+  workstation's CPU, so their timings do not compare with test3's.
+
 **One VM is one model, and it runs both variants.** `SB_VMS` in `skillbench/compose.yaml` pins a
 harness and its skill variants to each machine with a `:agent:variant` suffix, and
 `none|stock` gives a VM both. `SB_VM_MODELS` pins the model:
@@ -467,7 +499,7 @@ harness and its skill variants to each machine with a `:agent:variant` suffix, a
 | test3 | pi | `none`, `stock` | Qwen3.8 27B UD-Q4_K_XL, 96K | `qwen3.8-27b-q4kxl-96k` | `llama-qwen38-bench` | Kanagawa |
 | test4 | pi | `none`, `stock` | qwen3-coder 30B, 56K | `qwen3-coder-30b-56k-llamacpp` | `llama-qwen3coder-bench` | Everforest |
 
-This is the layout since 2026-12-03, chosen by the operator. The first three models are the only
+This was the layout from 2026-12-03 to 2026-12-04, chosen by the operator. The first three models are the only
 text recipes in Omarchy's `omarchy-local-ai` catalog whose weights fit this 24 GB card. Each uses
 the recipe's file, checked against the catalog's locked sha256, and the recipe's sampling and KV
 cache. The recipes' drafter and vision projector are left out, and the windows are the largest that
@@ -557,6 +589,10 @@ Twelve things here were each found by getting them wrong:
   announced a finished task with a differently worded `echo` 100 times. The watch script also
   missed a command that had replaced its shell (`xdg-open`, `./lapse`) until run 141. A case that sits idle is not evidence of
   slow inference: read the model server's log for requests before concluding that.
+- **The restore step can lose a race, and one loss voids a whole run.** In runs 193 and 203 one
+  case of 72 ended on `rm: cannot remove '.local/state/omarchy': Is a directory`, after the three
+  retries in `VM.restore`, and `round` ran each 72 case bench again. It is not fixed. The
+  2026-12-04/05 journal entry has what is known.
 - **One queue at a time.** Two scripts that each start runs put two runs on the same VMs, and
   both type into the same windows. Runs 110 to 113 were lost that way. Check
   `select id from bench_run where status='running'` before starting anything.
@@ -711,8 +747,9 @@ shell before each case and records `desktop_shell` on the case when it had to.
 
 `check` makes about 130 checks on the bench app, the container, the model server, the viewer
 windows and each VM, and `--fix` repairs what it can: the mirror terminal, a wrong theme, stray
-windows, a locked session, idle timers, a stale mount over the stock skills, a missing or
-disconnected viewer, viewers on the wrong workspace or out of the two by two grid, and a container
+windows, a locked session, idle timers, a dock or a see-through bar, a stale mount over the stock skills, a missing or
+disconnected viewer, viewers on the wrong workspace or out of the standard layout (two by two for
+four VMs, side by side for two), and a container
 older than `compose.yaml` or the app code. Login notifications are dismissed on every pass, because
 the shell has no call that counts them. The grid order is the order of `SB_VMS`: test1 and test2 on
 the top row, test3 and test4 below. `canary` runs the `preflight-canary` bench through the real
@@ -744,6 +781,8 @@ console, which is the only view of a boot or a broken session.
 desktop with the bar on, nothing tiled across it, and the theme in the table above.
 `tools/standard-desktop.sh` applies it. Two workstation layouts are standard:
 
+- **Two VMs** side by side on one workspace, each a tall 1260x1340 screen. This is the one
+  in use since 2026-12-04.
 - **Four VMs** in a two by two grid on one workspace.
 - **Terminal and two VMs**: a terminal at full height on the left and two VMs stacked on
   the right. This one was named by the operator and has not been set up or tested.

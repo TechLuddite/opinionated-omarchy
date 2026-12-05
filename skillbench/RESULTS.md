@@ -9,12 +9,12 @@ python3 skillbench/tools/lift_test.py 28 31 --export     # the agentic null
 python3 skillbench/tools/lift_test.py 34 --export        # a chat-lane result, split by task group
 ```
 
-**152 runs, 4,724 cases, 18,418 graded assertions** as of 2026-12-04.
+**182 runs, 5,252 cases, 21,521 graded assertions** as of 2026-12-05.
 
-The findings on this page rest on runs 1 to 46. The export also holds the runs numbered 47 to 170, which
+The findings on this page rest on runs 1 to 46. The export also holds the runs numbered 47 to 208, which
 are mostly the typed lane: a real harness on a test VM with the prompt typed in as keystrokes. Those
-runs are one repeat per cell, are a separate series from the runs below, and support no claim on
-this page yet. They include runs that were stopped or lost, which stay in the export on purpose.
+runs are one repeat per cell up to run 188 and three from run 190, are a separate series from the
+runs below, and support no claim on this page yet. They include runs that were stopped or lost, which stay in the export on purpose.
 
 <!-- figure: results-totals -->
 
