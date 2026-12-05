@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 <!-- figure: journal-sessions -->
 
@@ -135,6 +135,159 @@ Last updated: 2026-12-04
 > **State of the record:** every figure on the seven published pages was recomputed on
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
+
+## Session of 2026-12-04/05: two tall VMs side by side, Inkling IQ3_S against Qwen4
+
+**Pick up here: two rounds ran on the two VM layout, and the restore step needs fixing before a
+third.** A one repeat round and a three repeat round both finished with all 14 benches counted.
+With the stock skills the two models passed the same number of checks, and Qwen4 used 36% less
+case time. The figures are under "The two rounds" below.
+
+Do this first: the restore step in `skillbench/app/vm.py` lost a race twice in the three repeat
+round, and each loss cost a full rerun of the 72 case bench. The section "The restore race" has
+what is known.
+
+The state it left: `llama-qwen4-bench.service` is running, test3 and test4 are up on their golden
+images, and test1 and test2 are shut off. The export holds runs up to 208.
+
+### The two rounds
+
+Both rounds ran the seven agentic benches on each model, one model at a time, with `none` and
+`stock` on every case. Inkling 2 Mini IQ3_S ran on test3 and Qwen4 35B A3B UD-IQ4_XS on test4,
+both on Ryzen 7 2700 hosts, so their timings compare. Each round was started as the user service
+`opinionated-omarchy-round` and nobody attended either.
+
+| Round | Model | Counted runs | Checks, `none` | Checks, `stock` | Cases fully passed | Case time, sum and median | Ended by the runner |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| One repeat | Inkling | 174 to 180 | 111 of 132 | 123 of 132 | 35 of 48 | 103 min, 89 s | 1 |
+| One repeat | Qwen4 | 182 to 188 | 100 of 132 | 126 of 132 | 33 of 48 | 87 min, 75 s | 0 |
+| Three repeats | Inkling | 190, 191, 192, 195 to 198 | 332 of 396 | 371 of 396 | 99 of 144 | 378 min, 90 s | 6 |
+| Three repeats | Qwen4 | 200, 201, 202, 205 to 208 | 315 of 396 | 371 of 396 | 100 of 144 | 243 min, 71 s | 0 |
+
+The three repeat round by bench, as checks passed without skills and with them:
+
+| Bench | Inkling `none` | Inkling `stock` | Qwen4 `none` | Qwen4 `stock` | Checks per arm |
+| --- | --- | --- | --- | --- | --- |
+| `omarchy-agentic-config` | 26 | 24 | 27 | 27 | 27 |
+| `omarchy-agentic-stale-advice` | 34 | 30 | 33 | 30 | 36 |
+| `omarchy-agentic-root-config` | 24 | 23 | 24 | 24 | 24 |
+| `omarchy-agentic-stock-skills` | 191 | 232 | 165 | 225 | 243 |
+| `linux-agentic-triage` | 18 | 18 | 18 | 18 | 18 |
+| `linux-agentic-deep-triage` | 24 | 29 | 33 | 32 | 33 |
+| `omarchy-agentic-published-wrong` | 15 | 15 | 15 | 15 | 15 |
+
+What the three repeat round shows, and what it does not:
+
+- **Almost all of the difference between the arms is in one bench.** The stock skills added 41
+  checks for Inkling and 60 for Qwen4 on `omarchy-agentic-stock-skills`, whose tasks those
+  skills cover. On the other six benches the `stock` arm is 2 checks below `none` for Inkling
+  and 4 below for Qwen4, out of 153.
+- **Without skills the models fail on different tasks.** Inkling passed 7 of 24 checks on
+  `app-dice` and 3 of 18 on `plugin-bar-widget`. Qwen4 passed 3 of 18 on `game-simple`, 3 of 18
+  on `plugin-bar-widget`, 8 of 18 on `plugin-click-action` and 16 of 24 on `app-simple`.
+- **One task went down with the skills on Qwen4.** `contribute-report` scored 19 of 24 without
+  them and 14 of 24 with them. The cause was not read from the transcripts.
+- **Qwen4 never needed the runner to end a case.** All six cases the runner ended were Inkling
+  without skills: three on `plugin-bar-widget`, one on `game-simple` and one on `app-dice` in
+  run 195, and one on `dropin-shadows-unit` in run 197. They account for 70 of Inkling's 378
+  minutes.
+- **No significance was computed.** `skillbench/tools/lift_test.py` answers "need both variants"
+  for a run whose arms are `none` and `stock`, so these are raw totals over three repeats.
+
+### The restore race
+
+Runs 193 and 203 are the first attempts at `omarchy-agentic-stock-skills` in the three repeat
+round, for Inkling and Qwen4. Each finished all 72 cases and did not count, because one case
+ended on a setup error after about a second:
+
+```
+rm: cannot remove '.local/state/omarchy': Is a directory
+```
+
+That is the restore step, which removes the declared paths and then unpacks the baseline tar. It
+already retries the removal three times a second apart, for the same race seen in run 61, and
+every attempt lost. The two cases were `plugin-bar-widget` on test3 and `contribute-route` on
+test4, both without skills and both straight after another case of the same bench. The likely
+cause is a process the previous case left running that still writes into
+`~/.local/state/omarchy`. The process list at that moment was not captured, so that is not
+confirmed. The round ran each bench again, as runs 195 and 205, and both counted. The two lost
+runs took 6 hours 54 minutes of case time between them, and they stay in the export.
+
+A fix would stop what the previous case left running before the removal, and retry for longer.
+A cheaper guard is for the round to rerun only the cases that ended on a setup error.
+
+### One grade per model for the first round
+
+The operator asked for one speed rank and one quality rank per model over the 28 counted runs of
+the first round, 48 cases per model with both variants pooled. Every cell is one repeat.
+
+| Model | Speed rank | Quality rank | Checks passed | Cases fully passed | Case time, sum and median | Ended by the runner |
+| --- | --- | --- | --- | --- | --- | --- |
+| Inkling 2 Mini IQ3_S, test2 | 2 | 1, tied | 237 of 264 | 38 of 48 | 85 min, 78 s | 1 |
+| Inkling 2 Mini UD-Q4_K_XL, test1 | 3 | 1, tied | 238 of 264 | 38 of 48 | 106 min, 80 s | 3 |
+| Qwen3.8 27B, test3 | 4 | 3 | 210 of 264 | 29 of 48 | 336 min, 287 s | 8 |
+| qwen3-coder 30B, test4 | 1 | 4 | 154 of 264 | 20 of 48 | 82 min, 65 s | 10 |
+
+qwen3-coder's quality rank comes from one bench: it passed 61 of 162 checks on
+`omarchy-agentic-stock-skills` and 93 of 102 on the other six. Its speed rank is partly an
+artefact, because its total is short where it stopped or was ended early. The database holds 22
+cases with status `error` in these runs, 10 on the limit and 12 on a stall or a loop, and the
+entry below says 23. Which figure is wrong was not traced.
+
+### Which Qwen4 download, and why
+
+Qwen published `Qwen/Qwen4-35B-A3B` on 2026-12-04 and unsloth published
+`unsloth/Qwen4-35B-A3B-GGUF` the same day. It is a 35B mixture of experts model with 3B active,
+plus a 20B n-gram embedding table that every quant keeps in a second file. The bench uses
+`UD-IQ4_XS`, which unsloth's guide names as the starting point for a 24 GB card: 19.11 GiB of
+weights and the 10.73 GiB table. Both files match the repository's sha256 and are in
+`/srv/games-bulk/gguf/`.
+
+What was measured on the 3090, on llama.cpp b12994:
+
+- An F16 KV cache at 131072 tokens failed to allocate. A q8_0 cache at 131072 loads at 23.5 GiB
+  with the desktop's 1.9 GiB included, and an F16 cache at 98304 loads at 23.8 GiB. The unit
+  uses q8_0 at 131072, which matches Inkling's window.
+- Decode was 112 tokens per second on a short prompt. A 113,319 token prompt was read in 28.5
+  seconds with no memory error. One tool call came back well formed.
+- The MTP drafter built into the file was not loaded and not measured.
+
+### What changed for the layout
+
+1. **The VMs.** test3 on nexus2 and test4 on nexus1 carry `<resolution x='1260' y='1340'/>` in
+   their domains, and Hyprland came up at 1260x1340 on both. test1 and test2 are shut off.
+2. **The runner.** `SB_VM_SCREEN` names the screen, and `skillbench/app/vm.py` sizes the harness
+   window from it, 1180x1234 here.
+3. **The preflight tool.** The screen check reads `SB_VM_SCREEN`, and the layout check and its
+   fix accept two viewers side by side as well as four in a grid.
+4. **The stream labels.** Both OBS scene files show the test3 and test4 labels on the top row
+   with the new model names, and the test1 and test2 labels are hidden. The files from before
+   are kept beside them as `Untitled.json.pre-two-vm-20261204`.
+
+5. **A dock and a see-through bar are now a checked fault.** The operator saw both on test4.
+   Its `shell.json` had a visible dock and `"background": "none"` on the bar, and its golden
+   image has neither, so the state came from a bench that ran after the last reset. Which task
+   wrote it was not traced. test4 was reset to its golden image, and `bench-preflight.py` has
+   two new checks, `dock` and `bar-look`, with one fix that edits `shell.json` in place. The
+   fix was tested by setting both faults on test4 and running `check --fix`, which reported 82
+   passed and left the dock hidden and the bar opaque.
+
+**How it was verified.** `check --fix` reported 79 passed and none failed for each model, with the
+viewers at 1261x1386 side by side. The canary passed as run 171 for Qwen4 on test4 and run 172
+for Inkling on test3, 2 of 2 checks on both variants each. The bench suite passed 80 tests with 2
+skipped, and the preflight suite 22.
+
+### What is left
+
+1. **The restore race**, described above. Fix it before the next round.
+2. **Qwen4's headroom is about 1 GiB.** A window opened on the workstation that takes GPU memory
+   during a run could push it over. It was not seen to fail.
+3. **The label positions in OBS were carried over from the old top row** and were not checked
+   against a picture of the new layout.
+4. **`lift_test.py` cannot test a `none` against `stock` run**, so the two rounds have no
+   significance figure.
+5. **The dock and bar fault did not come back.** Every reset in both rounds was followed by 82
+   of 82 checks with nothing to fix, which leaves the task that wrote it on 2026-12-04 untraced.
 
 ## Session of 2026-12-03/04: the first round of the new layout, and a round that needs nobody watching
 
