@@ -300,8 +300,11 @@ all reach the VM through `bash -lc` over ssh with nothing on stdin, so a sudo pa
 prompt can never be answered. A bench that needs root needs
 `/etc/sudoers.d/99-bench-nopasswd`, which `tools/provision-bench-vm.sh` installs and the
 golden images now carry. If a `sudo` assertion starts failing on a freshly reset VM, check
-that file first. Safe only because these VMs are disposable, NAT-only and carry no real
-data; the cost of an agent breaking one is a 0.76 s `golden-test-vm.sh reset`.
+that file first. That is acceptable only because these VMs are disposable and carry no real
+data, and an agent that breaks one costs a 0.76 s `golden-test-vm.sh reset`. They are not all
+behind NAT. test1 and test2 sit on the workstation's libvirt NAT network. test3 and test4 run on
+two other hosts and hold addresses on the operator's private LAN, so any machine on that LAN can
+reach them.
 
 **What it measures that the chat lane cannot.** `omarchy-agentic-config` asks an agent to
 add a keybinding, switch a theme, and configure a monitor. Every task also asserts

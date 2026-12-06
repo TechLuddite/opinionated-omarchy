@@ -232,16 +232,24 @@ lock trap under "Domain facts".
 | Domains | `opinionated-omarchy-test1` to `test4`. test3 and test4 are clones of test1's golden image, made on 2026-11-30 with `tools/clone-test-vm.sh` |
 | Version | **All four VMs are at `4.6.0-1`, the stable release, kernel `7.3.6-11-omarchy`, since 2026-12-06**, with pi 1.8.0, `omarchy-local-ai` 0.22.0 and the same seven agent skills. They are still configured for the `rc` channel, which served the same `omarchy 4.6.0-1` as `stable` that day, so the next release candidate will reach them. Each VM was reset to its golden image, updated with `omarchy update -y` (exit 0 on all four, no `gum` prompt), rebooted and saved. test1 and test2 were provisioned again. `tools/provision-bench-vm.sh` finds a VM by its lease on the workstation's bridge and cannot reach test3 and test4, which kept the provisioning their images already had. The images from before this update are kept as `golden-testN-4.6.0rc3-1-k11.qcow2`, on the host that holds each golden image. Before that, all four were on `4.6.0rc3-1` with kernel `7.3.6-11-omarchy` from 2026-12-03, with pi 1.7.0. They moved to `4.6.0rc3-1` on 2026-12-02 with kernel `7.3.6-10`. The channel then changed 12 packages under the same Omarchy version, the kernel and `omarchy-local-ai` 0.20.3 among them, and each VM was reset to its golden image, updated and saved again on 2026-12-03. The images from before that update are kept as `golden-testN-4.6.0rc3-1.qcow2`. opencode is not installed on these images. test1 was reinstalled from the 4.0.1 ISO that day and moved straight to the `rc` channel, and test2, test3 and test4 are copies of its golden image with their domain definitions and addresses kept. They share its machine id on purpose (see `tools/clone-test-vm.sh`). The reinstall, update, provision and save took about 20 minutes, and the copies a few more. Autologin is set with `omarchy-system-login`, because 4.6 replaces SDDM with greetd. The images used for runs 85 to 117 are kept as `golden-testN-4.6.0rc2-1-used.qcow2`, and the 4.5.0-3 ones as `golden-testN-4.5.0-3.qcow2`. test4's golden image is on nexus1 at `/srv/vms/golden-test4.qcow2`, and test3's is on nexus2 at `/srv/vms/golden-test3.qcow2`. The workstation has no current image of test3. The `golden-test4.qcow2` on the workstation is an older one. Until 2026-12-03 the file on nexus1 was a plain copy of test1's image, with test1's hostname and ssh host keys, so a reset from it brought test4 up as test1. `golden-test4-4.6.0rc3-1.qcow2` on nexus1 is that copy. Since 2026-12-03 `tools/golden-test-vm.sh` saves and resets these two on their own hosts, with `cp --reflink=always` over ssh, which works because both `/srv` volumes are XFS with reflink. A save on nexus1 was not tried, and the running disk there is not readable by the ssh user. The workstation itself is still on stable `4.5.0-3`. The `rc` channel moves without notice: it served rc2 on 2026-12-01 and rc3 a day later, so read `pacman -Q omarchy` on a VM before citing a release |
 | Spec | 4 GiB RAM, 4 vCPU, 60 GiB btrfs on virtio, UEFI (Limine needs an ESP) |
-| Network | libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP |
+| Network | test1 and test2: libvirt `default` NAT, `virbr0`, 192.168.122.0/24, DHCP. test3 and test4: a DHCP lease on the operator's LAN, from nexus2 and nexus1 |
 | Console | VNC on `127.0.0.1:5901` to `:5904`, one port per VM |
 | Disk encryption | **off**, deliberately: LUKS would prompt for a passphrase on every boot and make headless use impossible |
 
 ### Credentials
 
 These are **test-VM credentials committed in plain text on purpose.** They guard nothing:
-the VMs are NAT-only, the VNC servers listen on loopback, and there is no real data on
-them. Do not reuse this password anywhere, and change it before giving these machines a
-routable address.
+the VNC servers listen on loopback and there is no real data on the VMs. Do not reuse this
+password anywhere.
+
+**The VMs are not all NAT-only, although this file said so until 2026-12-06.** test1 and test2
+are on the workstation's libvirt NAT network. test4 has been on nexus1's LAN bridge since
+2026-11-30 and test3 on nexus2 through macvtap since 2026-12-03, each with a DHCP lease on the
+operator's private LAN. Any machine on that LAN can reach their sshd, where password
+authentication is still enabled with the password below. Nothing forwards to them from outside
+the LAN. Whether to turn password authentication off on those two is the operator's decision and
+was open on 2026-12-06. Change the password before giving any of these machines an address that
+is reachable from the internet.
 
 ```
 user / password : techluddite / omarchytest      (sudo via wheel, password required)
@@ -474,6 +482,8 @@ Four things to know about this layout:
   to four VMs, restore the four VM lines kept as comments in `compose.yaml`, set `SB_VM_SCREEN`
   to `1260x640` and set the same resolution in each domain. The 1260x640 definitions of test3 and
   test4 are saved on their hosts as `~/opinionated-omarchy-testN-1260x640.xml`.
+- **The models can run at the same time since 2026-12-06, when each has its own card.** See
+  "Side by side on two cards" below. On the one local card what follows still holds.
 - **The models still take turns.** The two sets of weights do not fit on the card together, so
   one run is one model, as before, and the other VM shows its last case.
 - **Qwen4 runs on a newer llama.cpp.** `llama-qwen4-bench.service` uses tag b12994, built in
@@ -487,6 +497,49 @@ Four things to know about this layout:
   drafter is off and unmeasured. The Inkling unit stays on b12864.
 - **Inkling IQ3_S on test3 is a new series.** Runs 164 to 170 ran it on test2, on the
   workstation's CPU, so their timings do not compare with test3's.
+
+**Side by side on two cards, first used for runs 212 to 219 on 2026-12-06.** A typed run with
+`"together": true` in its params starts each case on every VM at the same moment. The next case
+starts only when every VM has finished, so the faster model waits. It needs two or more VMs, each
+pinned in `SB_VM_MODELS` to a different model named in the run, and the runner refuses the run
+otherwise. Each VM types its prompt and holds it. `vm.StartGate` then presses Return on all of them
+over ssh connections opened ahead of time (`VM._arm_return` and `VM._fire_return` in
+`skillbench/app/vm.py`). Runs 212 and 213 used the first version, where each VM pressed Return when
+its own set-up finished. The gap between the Returns has not been measured on a real pair. What the
+round used, and what an agent repeating it needs:
+
+- **The second card was rented.** Inkling IQ3_S ran on a cloud RTX 3090 from RunPod, under
+  llama.cpp b12864 with the flags of `llama-inkling-iq3s-bench.service`, and Qwen4 stayed on the
+  local card. Inkling went to the cloud because its 10.64 GiB of weights sit wholly on the card,
+  while Qwen4 reads a 10.73 GiB table from the workstation's SSD during a run.
+- **Port 8082 is the cloud model.** `SB_OPENAI_MODELS` in `skillbench/compose.yaml` names
+  `inkling-2-mini-iq3s-131k-low=8082:131072`. The user unit `runpod-inkling-tunnel.service`
+  forwards the workstation's port 8082 over ssh to the pod's llama-server, which listens only on
+  the pod's loopback and has no API key. `ufw` allows test3's address to port 8082 and nothing
+  else. With the tunnel down, an Inkling run records connection errors. To serve Inkling locally
+  again, change the entry back to port 8081.
+- **The pod is stopped, not deleted.** Its volume holds the model and a copy of the llama.cpp
+  binaries, and it bills a small storage fee while it exists. The API key is in
+  `~/.config/runpod/api_key`, entered by the operator. Never print it, and never start, resize or
+  delete a pod without the operator approving that action. After a restart the pod image's nginx
+  holds port 8081 again and has to be stopped before llama-server starts.
+- **`bench-preflight.py` does not know any of this.** Its model checks assume port 8081 and one
+  model per run, so `round`, `watch` and `canary` were not used. The round ran from a script kept
+  outside the repo, and nothing watched the cases. Before the next side by side round, teach the
+  tool about two model servers or expect to watch by hand.
+- **A long busy command is not a stall.** The stall rules catch a command that holds a window open
+  or uses no CPU. In run 215 an agent ran `grep -rln` over `/`, which did neither, and the case ran
+  to the 900 second limit while the other VM waited 13 minutes. Whether to add a rule for one
+  command that runs past a limit is undecided.
+- **Timings are a new series.** Both models generated at once on different machines, on Omarchy
+  4.6.0-1 with pi 1.8.0, so time does not compare with runs 174 to 208.
+- **Count checks with `passed == 1`.** The API returns `passed` as 0 or 1, and `jq`'s `select(.passed)`
+  is true for 0. A status script made that mistake during this round and reported every check as
+  passed.
+- **From run 220 a typed pi case records more.** `_typed_stats` in `skillbench/app/runner.py`
+  keeps requests, tool calls, fresh and cached input tokens, and time in the model and in tools,
+  and the export carries them under `stats`. `lift_test.py` compares `none` with any arm, `stock`
+  included, and prints a paired line.
 
 **One VM is one model, and it runs both variants.** `SB_VMS` in `skillbench/compose.yaml` pins a
 harness and its skill variants to each machine with a `:agent:variant` suffix, and

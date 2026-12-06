@@ -136,6 +136,97 @@ Last updated: 2026-12-06
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
 
+## Session of 2026-12-06: two models at once on two cards, and the typed lane goes on the results page
+
+Inkling IQ3_S and Qwen4 ran a whole round at the same time, each on its own RTX 3090, and the
+stock skills lifted both models on the stock-skills bench by about 22 points. This is the round
+the results page calls round 4. It followed the move to 4.6.0-1 in the entry below, on the same
+day.
+
+**The runs that count.** One repeat per cell, both arms, both models in each run.
+
+| Bench | Run | Inkling `none` | Inkling `stock` | Qwen4 `none` | Qwen4 `stock` |
+| --- | --- | --- | --- | --- | --- |
+| `omarchy-agentic-config` | 212 | 7/9 | 8/9 | 9/9 | 9/9 |
+| `omarchy-agentic-stale-advice` | 213 | 10/12 | 8/12 | 10/12 | 10/12 |
+| `omarchy-agentic-root-config` | 214 | 8/8 | 8/8 | 8/8 | 8/8 |
+| `omarchy-agentic-stock-skills` | 216 | 58/81 | 78/81 | 61/81 | 79/81 |
+| `linux-agentic-triage`, control | 217 | 6/6 | 6/6 | 6/6 | 6/6 |
+| `linux-agentic-deep-triage`, control | 218 | 9/11 | 7/11 | 11/11 | 11/11 |
+| `omarchy-agentic-published-wrong` | 219 | 5/5 | 5/5 | 5/5 | 5/5 |
+
+Each cell is machine-state checks passed over checks graded. **Run 215 does not count.** It was the
+first pass at the stock-skills bench, and one Qwen4 case ended in the restore step on
+`rm: cannot remove '.local/state/omarchy': Is a directory`, the race recorded in the 2026-12-04/05
+entry. The driver ran the bench again as run 216. Runs 209 to 211 are canaries.
+
+**The lift, from `lift_test.py 216 218 --export`.** On the stock-skills bench the paired
+difference is +22.7 points for Inkling (7 tasks better, 0 worse, exact p = 0.016) and +21.6 points
+for Qwen4 (4 better, 1 worse, p = 0.19). The Qwen4 gain is the same size and rests on four tasks,
+so twelve pairs cannot separate it from chance. The deep-triage control has two pairs per model,
+and pooled across both models the gap between the bench and the control is +30.5 points at
+p = 0.056. One repeat cannot settle that. The three-repeat round recorded in the
+2026-12-04/05 entry, runs 190 to 208, is the stronger evidence, and the results page draws both.
+
+**How the cases ended.** The runner ended seven cases, all Inkling, across the counted runs and
+run 215: five by the stall rule and two at the 900 second limit. Qwen4 had none.
+
+**The second card was rented.** The two sets of weights do not fit on one 24 GiB card, so until
+now the models took turns. For this round Inkling ran on a cloud RTX 3090 rented from RunPod at
+$0.50 an hour, under llama.cpp b12864 built on the pod with the flags of the local unit, and Qwen4
+stayed on the workstation's card. Inkling was the one to move because its 10.64 GiB of weights sit
+wholly on the card. Qwen4 reads a 10.73 GiB table from the workstation's SSD while it runs, and a
+rented machine's disk would have changed that. The pod's llama-server listened on its loopback
+only. test3 reached it through an ssh tunnel from the workstation's port 8082, and `ufw` allowed
+that port to test3's address alone. The round cost $2.44 of credit. The pod was stopped when the
+last case finished and keeps its volume.
+
+**Starting together.** A run with `"together": true` starts each case on both VMs at once and
+holds the faster VM until the slower one finishes. The first version, used for runs 212 and 213,
+let each VM press Return when its own set-up was done. From run 214 each VM types its prompt and
+waits, and Return is pressed on both over ssh connections opened beforehand. One live check on
+test1 held typed text unsubmitted for 4.6 seconds until the gate opened. The gap between the two
+Returns on a real pair was not measured.
+
+**Four things that went wrong.**
+
+1. **A long busy command is invisible to the stall rules.** In run 215 Inkling's no-skills arm of
+   `plugin-bar-widget` ran `grep -rln 'techluddite.hostname' /`. The rules end a case when a
+   command holds a window open for 120 seconds or uses no CPU for 300, and this command did
+   neither. The case ran 943 seconds to the limit, and Qwen4, done in 80 seconds, waited beside it
+   for 13 minutes. Side by side, one stuck case costs both VMs. Not fixed, and whether to add a
+   rule is the operator's decision.
+2. **The status reports during the round were wrong about the scores.** The script that printed
+   progress counted checks with `jq`'s `select(.passed)`. The API returns `passed` as 0 or 1 and
+   `jq` treats 0 as true, so every case read as all checks passed. The grades in this entry come
+   from the stored checks, counted again. Nothing recorded was affected.
+3. **Nothing watched the cases.** `bench-preflight.py` assumes one model per run and port 8081,
+   so `round`, `watch` and `canary` could not be used, and the round ran from a script outside the
+   repo that polled the case count. It did reset both VMs before each bench and run `check --fix`.
+4. **`lift_test.py` could not compare `none` with `stock`.** It looked only for `skill:omarchy`
+   and printed "need both variants" for every stock run. It now takes the run's other arm and adds
+   a paired line. The figures it printed for runs 28, 31 and 34 are unchanged.
+
+**What is recorded from here on.** A typed pi case kept two token counts and a time. From run 220
+it also keeps the number of model requests, tool calls and failed tool calls, calls per tool,
+fresh and cached input tokens, peak context, time inside the model, time inside tools and the
+agent's turn time without set-up and grading. Earlier cases cannot be filled in, because their
+session records were on VMs that have since been reset. pi reports no reasoning tokens from these
+servers.
+
+**Published.** The results page has a typed-lane section with five figures, the models page
+lists the five llama.cpp models, and the bench README describes the typed lane. The export holds
+190 runs, 5,396 cases and 22,383 graded assertions.
+
+**The test VMs are not all NAT-only.** The bench README and `CLAUDE.md` said they were. test3 and
+test4 have held addresses on the operator's private LAN since they moved to nexus2 and nexus1, and
+their sshd still accepts the published test password from that LAN. Both documents now say so.
+Whether to turn password authentication off on those two is open.
+
+**Open.** A stall rule for one long command. Teaching `bench-preflight.py` about two model
+servers. Measuring the gap between the two Return presses. A second repeat of this round, which
+at one repeat leaves Qwen4's lift and the control gap undecided.
+
 ## Session of 2026-12-06: the golden images move to the 4.6.0 release
 
 Upstream published `v4.6.0` on 2026-12-05. All four golden images are now at `omarchy 4.6.0-1`,
