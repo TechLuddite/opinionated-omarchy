@@ -1,5 +1,81 @@
 # Local model feasibility on the agentic lane
 
+**Since 2026-11-30 the bench runs its local models on the typed lane, and every model it runs
+there now is served by llama.cpp.** The pair in use since 2026-12-04 is Inkling 2 Mini
+GSQ-RCO-IQ3_S and Qwen4 35B A3B UD-IQ4_XS. The first section below lists each model the typed
+lane has run and what is recorded about it. The sections after it are the scan of 2026-09-02,
+run headless against the models Ollama served then. They still explain why a score alone
+cannot tell a weak model from a blocked one.
+
+## The models the typed lane runs
+
+A typed case opens pi's own interactive TUI on a test VM, types the prompt in as keystrokes and
+grades the machine afterwards. Each VM runs one model, and every case runs twice on it, once
+with no skills (`none`) and once with the skills the VM's Omarchy release installed (`stock`).
+"The typed lane" in [README.md](README.md) describes how a case runs.
+
+| model | alias | server | window | card in use | effort |
+| --- | --- | --- | --- | --- | --- |
+| Inkling 2 Mini GSQ-RCO-IQ3_S | `inkling-2-mini-iq3s-131k-low` | llama.cpp b12864 | 131K | 18.5 GiB | low |
+| Qwen4 35B A3B UD-IQ4_XS | `qwen4-35b-a3b-iq4xs-131k-low` | llama.cpp b12994 | 131K | 23.5 GiB | low |
+| Inkling 2 Mini UD-Q4_K_XL | `inkling-2-mini-q4kxl-96k-low` | llama.cpp b12864 | 96K | 22.4 GiB | low |
+| Qwen3.8 27B UD-Q4_K_XL | `qwen3.8-27b-q4kxl-96k` | llama.cpp b12864 | 96K | 23.0 GiB | not recorded |
+| qwen3-coder 30B | `qwen3-coder-30b-56k-llamacpp` | llama.cpp b12864 | 56K | 23.6 GiB | not recorded |
+
+"Card in use" is the whole 24 GiB RTX 3090 with the model loaded, as measured on the
+workstation. It includes the desktop, about 2.5 GiB for the first, third, fourth and fifth rows
+and 1.9 GiB for Qwen4. The window is the context llama.cpp serves, and the alias is the name a
+case records, followed by `@pi`.
+
+<!-- figure: models-typed-card -->
+
+What is recorded about each:
+
+- **Inkling 2 Mini GSQ-RCO-IQ3_S** is the file from Omarchy's own `omarchy-local-ai` recipe,
+  checked against the sha256 in the catalog's `weights.lock.json`, with the recipe's sampling and
+  its q8_0 KV cache. The recipe's drafter and vision projector are left out. It ran on test2 from
+  2026-12-03 and on test3, on nexus2, from 2026-12-04. For runs 212 to 219 on 2026-12-06 it was
+  served from a rented cloud RTX 3090 on llama.cpp b12864 with the flags of the local unit, which
+  left the workstation's card to Qwen4. Its card figure is from the workstation.
+- **Qwen4 35B A3B UD-IQ4_XS** was published by Qwen on 2026-12-04, and the GGUF is unsloth's. It
+  is a mixture of experts model with 3B parameters active. The quant is 19.11 GiB of weights
+  plus a 10.73 GiB n-gram table, which llama.cpp reads from SSD on demand
+  (`--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`). That needs b12994, because
+  the flags arrived after b12864. The KV cache is q8_0, since an F16 cache at 131072 tokens did
+  not fit. Sampling is the vendor's thinking-mode set (temperature 1.0, top-p 0.95, top-k 20),
+  and the MTP drafter built into the file is off and unmeasured. It runs on test4, on nexus1.
+- **Inkling 2 Mini UD-Q4_K_XL** and **Qwen3.8 27B UD-Q4_K_XL** are the two other recipe models
+  whose weights fit this card. Each uses the recipe's file, sampling and KV cache, as the IQ3_S
+  file does. They ran in the layout of 2026-12-03, on test1 and test3, and left it on
+  2026-12-04.
+- **qwen3-coder 30B** is not in Omarchy's catalog. It is the GGUF behind Ollama's
+  `qwen3-coder:30b-56k` tag, with that tag's context and sampling. It moved from Ollama to
+  llama.cpp on 2026-12-01, because Ollama 0.40.17's tool-call parser for this model closed the
+  stream on some `write` and `edit` calls (ollama/ollama #14834 and #18563), and pi then lost the
+  turn at the step the benches grade. Its last runs were on test4, on 2026-12-03 and
+  2026-12-04.
+
+Inkling's chat template sets its reasoning effort to high when the client sends none, and pi
+sends none, so the Inkling units pass `--reasoning-effort low`. The vendor's model card says
+the minimum effort does not fully disable reasoning. Qwen4's unit runs at low effort too. pi
+starts every typed case with `--thinking off`.
+
+**All five clear the four gates below in a typed run.** Each fits the card, and each has passed
+machine-state checks that need the agent to change the machine. Their scores are on the
+[results page](RESULTS.md). Until 2026-12-06 one run was one model, because two sets of
+weights do not fit on the card together. Runs 212 to 219 put the two models on two cards, side
+by side.
+
+Before 2026-12-03 the typed lane ran five other aliases, kept as separate series in the chart
+below: `inkling-2-mini-64k`, Inkling 2 Mini IQ4_NL at the template's high effort in run 65,
+then `inkling-2-mini-64k-low` and `inkling-2-mini-56k-low`, the same file at low effort on
+llama.cpp b12651, and `qwen3.8:27b-64k` and `qwen3-coder:30b-56k` under Ollama. Runs 58 to 65
+drove opencode on two of the four VMs, which is why two rows end in `@opencode`.
+
+<!-- figure: models-typed-cases -->
+
+## The scan of 2026-09-02
+
 **Measured 2026-09-02** on `omarchy-agentic-root-config` (run 21), bare (`variant: none`),
 one repeat per model, all 14 tool-capable models the host serves.
 

@@ -10,18 +10,22 @@ Three sources, and nothing typed in:
 - The MODELS.md and ZEN.md charts parse the tables and the few numbers they plot from the
   page they sit on, so the figure and the page cannot disagree. A table that has lost a
   column or a row raises.
+- The typed-lane charts count from the tracked export, skillbench/results/runs.jsonl and
+  cases.jsonl. A typed run is one whose params carry "input": "typed", and its cases record
+  the model as <alias>@<harness>.
 - The diagrams draw what the page's own text describes, and no more.
 
 Names carry the page: skillbench- for skillbench/README.md, models- and zen- for the other
 two.
 """
 import functools
+import json
 import re
 from pathlib import Path
 
 from site_figures import register
 from site_figures import svg
-from site_figures.svg import Arrow, Box, FONT, SMALL, _n, _svg, _text, esc, text_width
+from site_figures.svg import Arrow, BAR, Box, FONT, SMALL, _n, _svg, _text, esc, text_width
 
 PASS = svg.SKILL      # a gate cleared. The pair passes the dataviz validator on #0c1119
 FAIL = svg.CONTROL    # a gate failed, drawn as a hollow ring so shape also carries it
@@ -247,6 +251,116 @@ def _list(xs):
 
 
 # ---------------------------------------------------------------------------------------
+# The typed lane, read from the tracked export.
+
+def _export(repo, name):
+    path = Path(repo) / "skillbench" / "results" / name
+    with open(path, encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def typed_export(repo):
+    """(typed runs by id, their cases) from skillbench/results/."""
+    runs = {r["id"]: r for r in _export(repo, "runs.jsonl")
+            if (r.get("params") or {}).get("input") == "typed"}
+    if not runs:
+        raise ValueError("skillbench/results/runs.jsonl holds no typed run")
+    cases = [c for c in _export(repo, "cases.jsonl") if c["run_id"] in runs]
+    for c in cases:
+        if "@" not in c["model"]:
+            raise ValueError(f"typed case {c['id']} records model {c['model']!r} without a "
+                             "harness")
+    return runs, cases
+
+
+# How a typed case ended, in the order the chart stacks them. The error strings are the
+# ones skillbench/app/runner.py writes. Anything not matched is the bench's own failure.
+OUTCOMES = ("finished", "ended by the runner", "harness or server error", "setup error")
+OUTCOME_SHORT = ("finished", "ended", "harness", "setup")
+OUTCOME_COLORS = (PASS, FAIL, svg.BARE, svg.NEUTRAL)
+
+
+def typed_outcome(case):
+    if case["status"] == "ok":
+        return 0
+    e = (case.get("error") or "").lower()
+    if "exceeded" in e or "stalled" in e:          # the time limit, a stall or a loop
+        return 1
+    if "ended the turn with an error" in e:        # pi or opencode reported the failure
+        return 2
+    return 3
+
+
+def typed_by_model(repo):
+    """[(model@harness, [count per outcome], first run, last run, runs)], by first run."""
+    runs, cases = typed_export(repo)
+    agg = {}
+    for c in cases:
+        a = agg.setdefault(c["model"], {"n": [0] * len(OUTCOMES), "runs": set()})
+        a["n"][typed_outcome(c)] += 1
+        a["runs"].add(c["run_id"])
+    out = [(m, a["n"], min(a["runs"]), max(a["runs"]), len(a["runs"])) for m, a in agg.items()]
+    out.sort(key=lambda r: (r[2], r[0]))
+    return out
+
+
+def _wrapped_legend(series, y, width):
+    """Swatch and label pairs, wrapped onto as many lines as they need."""
+    out, x, lines = [], 0.0, 1
+    for label, color in series:
+        need = 14 + text_width(label, SMALL) + 16
+        if x and x + need > width + 16:
+            x, lines = 0.0, lines + 1
+        ly = y + (lines - 1) * 16
+        out.append(f'<rect x="{_n(x)}" y="{_n(ly)}" width="10" height="10" rx="2" '
+                   f'fill="{color}"/>')
+        out.append(_text(x + 14, ly + 9, label, "fig-leg", size=SMALL))
+        x += need
+    return "".join(out), lines * 16 + 4
+
+
+def _stacked(name, rows, series, title, width=svg.W):
+    """One stacked horizontal bar per row, with its total at the end and a note under it.
+
+    A row is (label, [count per series], note, right). `right` is a short gutter note set
+    flush right on the label's line. Zero counts draw nothing.
+    """
+    body, y = [], 0.0
+    leg, dy = _wrapped_legend(series, y, width)
+    body.append(leg)
+    y += dy + 4
+    totals = [f"{sum(vals):,}" for _, vals, _, _ in rows]
+    room = max(text_width(t) for t in totals) + 8
+    span = width - room
+    top = max(sum(vals) for _, vals, _, _ in rows) or 1
+    first_bar, descs = None, []
+    for (label, vals, note, right), total in zip(rows, totals):
+        svg._fits(label, FONT, width - text_width(right, SMALL) - 8, "label")
+        svg._fits(note, SMALL, width, "note")
+        body.append(_text(0, y + FONT, label, "fig-lab"))
+        body.append(_text(width, y + FONT, right, "fig-gut", anchor="end", size=SMALL))
+        by = y + FONT + 5
+        first_bar = by if first_bar is None else first_bar
+        x = 0.0
+        for v, (_, color) in zip(vals, series):
+            length = span * v / top
+            if length > 0:
+                body.append(f'<rect x="{_n(x)}" y="{_n(by)}" width="{_n(length)}" '
+                            f'height="{BAR}" fill="{color}"/>')
+            x += length
+        body.append(_text(x + 6, by + BAR - 2, total, "fig-val"))
+        body.append(_text(0, by + BAR + SMALL + 3, note, "fig-gut", size=SMALL))
+        descs.append(f"{label}, {right}: {total} cases, " + ", ".join(
+            f"{v} {s}" for v, (s, _) in zip(vals, series)))
+        y = by + BAR + SMALL + 14
+    height = y - 6
+    body.insert(0, f'<line x1="0.5" y1="{_n(first_bar - 2)}" x2="0.5" y2="{_n(height)}" '
+                   f'class="fig-axis"/>')
+    return _svg(name, width, height, title, title + ". " + ". ".join(descs) + ".",
+                "".join(body))
+
+
+# ---------------------------------------------------------------------------------------
 # skillbench/README.md
 
 README = "skillbench/README.md"
@@ -391,6 +505,73 @@ def fig_case_flow(ctx):
     return svg.figure(ctx.name, "How one agentic case runs", d, cap)
 
 
+@register("skillbench-typed-flow")
+def fig_typed_flow(ctx):
+    steps = [
+        ("restore", ("restore, then run seed:", "the same as a headless case")),
+        ("skills", ("hide or show stock skills", "none: an empty tmpfs over them")),
+        ("open", ("open the harness TUI", "a floating foot window")),
+        ("type", ("type the prompt", "wtype, focus checked twice")),
+        ("ret", ("press Return", "together: every VM at once")),
+        ("wait", ("wait for the turn to end", "a look at the screen a minute")),
+        ("post", ("evaluate post:", "over ssh")),
+    ]
+    boxes, arrows, y = [], [], 0
+    for i, (sid, lines) in enumerate(steps):
+        accent = svg.SKILL if sid == "post" else None
+        boxes.append(Box(sid, 40, y, 260, 38, lines, accent))
+        if i:
+            arrows.append(Arrow(steps[i - 1][0], sid))
+        y += 56
+    flow = svg.diagram(f"{ctx.name}-case", boxes, arrows, "One typed case, from VM to grade",
+                       height=y - 18)
+    pair = svg.diagram(f"{ctx.name}-pair", [
+        Box("a", 0, 0, 150, 40, ("VM one, model A", "types, then holds")),
+        Box("b", 190, 0, 150, 40, ("VM two, model B", "types, then holds")),
+        Box("gate", 40, 80, 260, 40, ("StartGate", "the last VM to arrive opens it")),
+        Box("ret", 40, 156, 260, 40, ("Return on every VM", "a few milliseconds apart")),
+        Box("next", 40, 232, 260, 40, ("the next variant starts", "when every VM has finished"),
+            svg.SKILL),
+    ], [Arrow("a", "gate"), Arrow("b", "gate"), Arrow("gate", "ret"), Arrow("ret", "next")],
+        "A side by side step, params.together", height=272)
+    cap = ("The order follows `_one_typed_case` in `app/runner.py` and `VM.run_typed` in "
+           "`app/vm.py`. A typed case ends when the harness's session record shows the turn "
+           "over, at the time limit, or when the runner finds a stall or a loop. The second "
+           "diagram applies only to a run with `params.together`, where each VM has its own "
+           "model and its own server.")
+    return svg.figure(ctx.name, "How one typed case runs", [flow, pair], cap)
+
+
+@register("skillbench-typed-cases")
+def fig_typed_cases(ctx):
+    runs, cases = typed_export(ctx.repo)
+    per = {}
+    for c in cases:
+        bench = runs[c["run_id"]]["bench"]
+        per.setdefault(bench, {}).setdefault(c["variant"], 0)
+        per[bench][c["variant"]] += 1
+    known = {b["name"] for b in benches(ctx.repo)}
+    stray = sorted(set(per) - known)
+    if stray:
+        raise ValueError(f"typed runs name benches that are not in skillbench/benches/: {stray}")
+    order = sorted(per, key=lambda b: (-sum(per[b].values()), b))
+    groups = [(b, [per[b].get("none", 0), per[b].get("stock", 0)]) for b in order]
+    top = max(v for _, vs in groups for v in vs)
+    chart = svg.paired_bars(ctx.name, groups, [("none", svg.BARE), ("stock", svg.SKILL)],
+                            "Typed cases per bench, by variant", max_value=top)
+    other = sum(n for b in per.values() for v, n in b.items() if v not in ("none", "stock"))
+    other_names = sorted({v for b in per.values() for v in b if v not in ("none", "stock")})
+    lo, hi = min(runs), max(runs)
+    cap = (f"Counted at build time from the {len(runs)} typed runs in `skillbench/results/`, "
+           f"runs {lo} to {hi}, {len(cases):,} cases in all. Aborted and void runs stay in the "
+           "export and are counted. Canary runs are not exported.")
+    if other:
+        cap += (f" A further {other} cases ran the {_list(f'`{v}`' for v in other_names)} "
+                "variant in the first typed runs, before the `stock` variant existed, and are "
+                "not drawn.")
+    return svg.figure(ctx.name, "What the typed lane has run", chart, cap)
+
+
 # ---------------------------------------------------------------------------------------
 # skillbench/MODELS.md
 
@@ -441,7 +622,8 @@ def fig_gate_funnel(ctx):
         raise ValueError("MODELS.md: a model that ran neither solved the task nor scored "
                          "below full marks")
     chart = svg.hbar(ctx.name, rows, "Models left after each gate")
-    cap = (f"Parsed from the results table on this page at build time. Of the {c['gpu']} models "
+    cap = (f"Parsed from the results table of the 2026-09-02 scan on this page at build time. "
+           f"Of the {c['gpu']} models "
            f"that declare tools and fit on the card, {c['capable']} scored full marks. Every other "
            f"model that ran scored {_list(c['floor_scores'])}, the do-nothing floor, so a score "
            "alone cannot say which gate stopped it.")
@@ -520,11 +702,67 @@ def fig_gate_matrix(ctx):
                 raise ValueError(f"{r['model']}: {col} {r[col]!r} does not fit its column")
     chart = _gate_matrix(ctx.name, rows, "Each model against gates 1 and 2, with its score")
     c = gate_counts(ctx.repo)
-    cap = (f"One row per model in the results table, parsed from this page at build time, "
-           f"{c['rows']} rows. Tools passes unless the verdict is no tools. On GPU passes at "
+    cap = (f"One row per model in the results table of the 2026-09-02 scan, parsed from this "
+           f"page at build time, {c['rows']} rows. Tools passes unless the verdict is no tools. On GPU passes at "
            "100%. Score passes at full marks. A model with no tool support never ran, so it has "
            "no GPU share, score or time.")
     return svg.figure(ctx.name, "Every model against the gates", chart, cap)
+
+
+TYPED_COLS = ["model", "alias", "server", "window", "card in use", "effort"]
+
+
+def typed_model_rows(repo):
+    rows = md_table(page(repo, MODELS), TYPED_COLS)
+    for r in rows:
+        if not re.fullmatch(r"\d+(\.\d+)? GiB", r["card in use"]):
+            raise ValueError(f"MODELS.md: {r['alias']}: card in use {r['card in use']!r} is not "
+                             "a GiB figure")
+    return rows
+
+
+CARD_GIB = 24
+
+
+@register("models-typed-card")
+def fig_typed_card(ctx):
+    rows = typed_model_rows(ctx.repo)
+    data = []
+    for r in rows:
+        gib = float(r["card in use"].split()[0])
+        if gib > CARD_GIB:
+            raise ValueError(f"MODELS.md: {r['alias']} uses more than the {CARD_GIB} GiB card")
+        data.append((r["model"], gib, f"{gib:.1f} of {CARD_GIB} GiB"))
+    chart = svg.hbar(ctx.name, data, f"Card memory in use with each model loaded, of {CARD_GIB} "
+                     "GiB", max_value=CARD_GIB)
+    spare = min(CARD_GIB - v for _, v, _ in data)
+    cap = (f"Parsed from the table on this page at build time, {len(rows)} models. Each bar is "
+           f"the whole card in use with the model loaded, the desktop included, against the "
+           f"{CARD_GIB} GiB of the RTX 3090. The fullest leaves {spare:.1f} GiB free, so a window "
+           "that takes card memory during a run could push it over.")
+    return svg.figure(ctx.name, "Gate 2 for the typed lane's models", chart, cap)
+
+
+@register("models-typed-cases")
+def fig_typed_cases_by_model(ctx):
+    data = typed_by_model(ctx.repo)
+    rows = []
+    for model, n, lo, hi, nruns in data:
+        parts = [f"{v} {s}" for v, s in zip(n, OUTCOME_SHORT) if v]
+        span = f"run {lo}" if lo == hi else f"runs {lo} to {hi}"
+        rows.append((model, n, ", ".join(parts), span))
+    chart = _stacked(ctx.name, rows, list(zip(OUTCOMES, OUTCOME_COLORS)),
+                     "Typed cases per model and harness, by how each ended")
+    total = sum(sum(n) for _, n, *_ in data)
+    finished = [n[0] for _, n, *_ in data]
+    cap = (f"Counted at build time from `skillbench/results/cases.jsonl`, {total:,} typed cases "
+           f"across {len(data)} model and harness pairs, oldest first. Every pair finished at "
+           f"least {min(finished)} turns with no error. Ended means the runner stopped the case at the time limit, on a stall or on a "
+           "loop, and the machine was graded as it stood. A harness or server error is one the "
+           "harness reported, a context overflow or a broken stream. A setup error is the "
+           "bench's: a seed, the typing, focus or the VM. Aborted and void runs are counted. "
+           "Scores are on the results page.")
+    return svg.figure(ctx.name, "Every typed model, and how its cases ended", chart, cap)
 
 
 # ---------------------------------------------------------------------------------------
