@@ -792,6 +792,36 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
             await machine.snapshot(restore_paths)
     files = {v: spec.skill_files_for(v)[0] for m in machines for v in m.variants}
 
+    # params.together runs the models side by side. It needs every model on its own
+    # server and its own VM, which is what a second GPU gives. For each task and repeat,
+    # every VM starts its first variant at the same moment, and the next variant starts
+    # only when every VM has finished the one before, so a faster model waits.
+    if (params or {}).get("together"):
+        paired = [m for m in machines if m.model in models]
+        loose = [m.name for m in machines if not m.model]
+        if loose or len({m.model for m in paired}) != len(paired) or len(paired) < 2:
+            raise RunError("params.together needs two or more VMs, each pinned in SB_VM_MODELS"
+                           " to a different model named in this run")
+        for t_idx, task in enumerate(bench["tasks"]):
+            if task["id"] in TYPED_SKIP_TASKS:
+                continue
+            for idx in range(repeats):
+                for step in range(max(len(m.variants) for m in paired)):
+                    if run_id in _stopping:
+                        return
+                    jobs = []
+                    for machine in paired:
+                        order = machine.variants[::-1] if (t_idx + idx) % 2 else machine.variants
+                        if step >= len(order):
+                            continue
+                        variant = order[step]
+                        if (task["id"], f"{machine.model}@{machine.agent}", variant, idx) in done:
+                            continue
+                        jobs.append(_one_typed_case(machine, run_id, bench, task, machine.model,
+                                                    idx, files[variant], params, variant=variant))
+                    await asyncio.gather(*jobs)
+        models = []                                     # the turn-taking loop below has nothing left
+
     for model in models:
         for t_idx, task in enumerate(bench["tasks"]):
             if task["id"] in TYPED_SKIP_TASKS:

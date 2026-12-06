@@ -987,3 +987,47 @@ def test_a_few_tool_calls_in_rotation_are_a_loop_and_varied_work_is_not(tmp_path
                       '["bash",{"command":"make && echo ok"}]', '["write",{"path":"a"}]',
                       '["bash",{"command":"ls | wc -l"}]', "not json"):
         assert not vmmod.prints_only(busy_call)
+
+
+def test_together_starts_each_case_on_every_vm_at_once_and_the_faster_vm_waits(monkeypatch):
+    from app import runner
+
+    class Machine:
+        agent, variants = "pi", ["none", "stock"]
+
+        def __init__(self, name, model, seconds):
+            self.name, self.host, self.model, self.seconds = name, name, model, seconds
+
+        async def ready(self):
+            return True
+
+    fast, slow = Machine("a", "m-fast", 0.01), Machine("b", "m-slow", 0.05)
+    log = []
+
+    async def case(machine, run_id, bench, task, model, idx, files, params, variant=None):
+        log.append(("start", machine.name, task["id"], variant, model))
+        await asyncio.sleep(machine.seconds)
+        log.append(("end", machine.name, task["id"], variant, model))
+
+    monkeypatch.setattr(runner, "_typed_pool", lambda: [fast, slow])
+    monkeypatch.setattr(runner, "_one_typed_case", case)
+    monkeypatch.setattr(runner.spec, "skill_files_for", lambda v: ([], None))
+    bench = {"tasks": [{"id": "t1"}, {"id": "t2"}]}
+    asyncio.run(runner._execute_typed(1, bench, ["m-fast", "m-slow"], 1,
+                                      {"input": "typed", "together": True}, False))
+
+    # Four steps (two tasks, two variants), and each is: both start, then both end.
+    assert len(log) == 16
+    for step in range(4):
+        chunk = log[step * 4:step * 4 + 4]
+        assert [e[0] for e in chunk] == ["start", "start", "end", "end"]
+        assert {e[1] for e in chunk[:2]} == {"a", "b"}
+        assert len({(e[2], e[3]) for e in chunk}) == 1        # same task, same variant
+    assert all(e[4] == {"a": "m-fast", "b": "m-slow"}[e[1]] for e in log)
+    # The second task runs the variants in the other order, as the turn-taking loop does.
+    assert [log[i][3] for i in (0, 4, 8, 12)] == ["none", "stock", "stock", "none"]
+
+    # Two VMs on one model cannot run side by side: they would share one server.
+    slow.model = "m-fast"
+    with pytest.raises(runner.RunError):
+        asyncio.run(runner._execute_typed(1, bench, ["m-fast"], 1, {"together": True}, False))
