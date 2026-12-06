@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 <!-- figure: journal-sessions -->
 
@@ -135,6 +135,49 @@ Last updated: 2026-12-05
 > **State of the record:** every figure on the seven published pages was recomputed on
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
+
+## Session of 2026-12-06: the golden images move to the 4.6.0 release
+
+Upstream published `v4.6.0` on 2026-12-05. All four golden images are now at `omarchy 4.6.0-1`,
+kernel `7.3.6-11-omarchy`, with pi 1.8.0 and `omarchy-local-ai` 0.22.0. pi was 1.7.0 on the images
+used for runs 119 to 208, so typed runs from here on are a new series.
+
+**Method.** Each VM was reset to its golden image, updated with `omarchy update -y` inside tmux,
+rebooted, checked, powered off and saved with `tools/golden-test-vm.sh save N`. test1 went first as
+the canary, and test2, test3 and test4 followed in parallel. Every update exited 0, and no `gum`
+prompt appeared on any VM. After the reboot each VM reported `0 altered files` from
+`pacman -Qkk omarchy`, no failed system or user units, and `stayAwake: true` from
+`omarchy-shell idle status`.
+
+**The channel did not change.** The VMs are still configured for `rc`. On 2026-12-06 the `rc` and
+`stable` package databases both listed `omarchy 4.6.0-1`, `omarchy-settings 4.6.0-1`,
+`linux-omarchy 1:7.3.6-11` and `omarchy-local-ai 0.22.0-1`, so the update needed no switch. The
+next release candidate will reach these VMs. `edge` was already ahead, at `omarchy-settings 4.6.0-3`
+and `omarchy-local-ai 0.23.1-1`.
+
+**The previous images are kept** as `golden-testN-4.6.0rc3-1-k11.qcow2`, as reflink copies on the
+host that holds each golden image: the workstation for test1 and test2, nexus2 for test3 and nexus1
+for test4. The older `golden-testN-4.6.0rc3-1.qcow2` files are the images from before the kernel
+moved to `7.3.6-11`.
+
+**test4's disk was replaced.** nexus1 was rebooted on 2026-12-05 for its own 4.6.0 update, and
+test4 ignored two ACPI shutdown requests and was killed by that reboot. The reset at the start of
+this update replaced that disk with the golden image, so the disk was never checked and no longer
+exists.
+
+**Three things found.**
+
+1. `tools/provision-bench-vm.sh` cannot provision test3 or test4. It finds a VM by its lease on
+   the workstation's libvirt bridge and exits with `no DHCP lease` for a VM on another host. test1
+   and test2 were provisioned again after the update. test3 and test4 kept the provisioning their
+   images already carried: the sudo drop-in, stay-awake and `bench-tmux.service` were all present
+   after the reboot. Not fixed.
+2. After the reboot test3 and test4 each had one active bench user unit and test2 had two. The
+   missing one is likely the mirror terminal, which `bench-preflight.py check --fix` repairs. The
+   unit was not named in the check, so that is not confirmed.
+3. Each update left four quickshell core dumps, SIGABRT, from the two shell restarts an update
+   makes when it runs over ssh with no display. Upstream tracks it as #21721. The dumps were
+   deleted before each image was saved, so a VM does not come up with crash notifications.
 
 ## Session of 2026-12-04/05: two tall VMs side by side, Inkling IQ3_S against Qwen4
 
