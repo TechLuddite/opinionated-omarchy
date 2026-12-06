@@ -9,8 +9,10 @@ command-line invocation of lift_test.py, so every interval drawn matches what th
 prints. The arithmetic uses sum()/len() in place of statistics.mean() for speed. Shuffles and
 draws do not depend on the values, so the random sequence is unchanged.
 
-Only runs present in the export can appear. The typed-lane runs, 57 and later, are not
-exported and are not drawn.
+Only runs present in the export can appear. The typed lane (runs 57 and later) is drawn by
+the results-typed-* figures at the end of this module, from the runs listed in TYPED_ROUNDS
+only, and with its own paired statistics, because lift_test.py pairs `none` only with
+`skill:omarchy` and the typed runs pair `none` with `stock`.
 """
 import functools
 import importlib.util
@@ -187,6 +189,8 @@ def fig_totals(ctx):
                          "Re-run export_results.py and update RESULTS.md.")
     rows = _jsonl(ctx.repo, "runs.jsonl")
     aborted = [r["id"] for r in rows if r["status"] == "aborted"]
+    typed = sorted({rid for *_, models in TYPED_ROUNDS for ids in models.values()
+                    for rid in ids})
     cited = sorted({r for r, _ in CHAT_RUNS} | {r for pair in DECAY[:2] for r in pair[:1]}
                    | set(AGENTIC))
     tiles = svg.stat_tiles([
@@ -195,11 +199,14 @@ def fig_totals(ctx):
         ("GRADED ASSERTIONS", grades, "the individual checks"),
         ("RUNS BEHIND THE FINDINGS", len(cited), "runs " + _list(cited)),
         ("RUNS WITHDRAWN", len(WITHDRAWN), "runs " + _list(WITHDRAWN)),
+        ("TYPED RUNS DRAWN", len(typed), f"{len(TYPED_ROUNDS)} rounds, runs {min(typed)} "
+                                         f"to {max(typed)}"),
     ])
     cap = (f"Counted from the three files in skillbench/results/. The totals include "
            f"{len(aborted)} aborted runs ({_list(aborted)}) and every other run in the export. The "
-           f"findings below rest on runs {_list(cited)}. Runs {_list(WITHDRAWN)} are "
-           "withdrawn, and the section on them says why.")
+           f"chat-lane and agentic findings rest on runs {_list(cited)}. Runs {_list(WITHDRAWN)} "
+           "are withdrawn, and the section on them says why. The typed-lane section draws "
+           f"{len(typed)} runs counted in {len(TYPED_ROUNDS)} rounds and no others.")
     return svg.figure(ctx.name, "What this page rests on", tiles, cap)
 
 
@@ -391,3 +398,378 @@ def fig_withdrawn(ctx):
            f"comparison at {_list(inside)}. These runs are withdrawn and no other figure on "
            "this page uses them.")
     return svg.figure(ctx.name, "Why runs 43 to 46 are withdrawn", chart, cap)
+
+
+# ---------------------------------------------------------------------------------------
+# The typed lane: runs 136 and later, one model per VM, `none` against `stock` on every case.
+#
+# Each round below is a series of its own. The run lists are the runs the journal counts for
+# each model and bench (the 2026-12-03/04 and 2026-12-04/05 entries). Round 4 was counted by
+# the operator on 2026-12-06, before the journal recorded it. Nothing here pools across
+# rounds or across models: a model alias, a VM layout, a release and a pi version each start a
+# new series, and timings compare only inside one round.
+
+TYPED_MODELS = {
+    "qwen3-coder-30b-56k-llamacpp@pi": "qwen3-coder 30B",
+    "qwen3.8-27b-q4kxl-96k@pi": "Qwen3.8 27B",
+    "inkling-2-mini-q4kxl-96k-low@pi": "Inkling UD-Q4_K_XL",
+    "inkling-2-mini-iq3s-131k-low@pi": "Inkling IQ3_S",
+    "qwen4-35b-a3b-iq4xs-131k-low@pi": "Qwen4 35B A3B",
+}
+_INK, _QW4 = "inkling-2-mini-iq3s-131k-low@pi", "qwen4-35b-a3b-iq4xs-131k-low@pi"
+TYPED_ROUNDS = [
+    # (round number, short heading, repeats, {model: [counted run ids]})
+    (1, "Round 1, 2026-12-03/04, one repeat", 1, {
+        "qwen3-coder-30b-56k-llamacpp@pi": [136, 137, 138, 141, 143, 145, 146],
+        "qwen3.8-27b-q4kxl-96k@pi": [148, 149, 150, 151, 152, 153, 154],
+        "inkling-2-mini-q4kxl-96k-low@pi": [156, 157, 158, 159, 160, 161, 162],
+        _INK: [164, 165, 166, 167, 168, 169, 170]}),
+    (2, "Round 2, 2026-12-04, one repeat", 1, {
+        _INK: [174, 175, 176, 177, 178, 179, 180],
+        _QW4: [182, 183, 184, 185, 186, 187, 188]}),
+    (3, "Round 3, 2026-12-04/05, three repeats", 3, {
+        _INK: [190, 191, 192, 195, 196, 197, 198],
+        _QW4: [200, 201, 202, 205, 206, 207, 208]}),
+    (4, "Round 4, 2026-12-06, one repeat", 1, {
+        _INK: [212, 213, 214, 216, 217, 218, 219],
+        _QW4: [212, 213, 214, 216, 217, 218, 219]}),
+]
+# Finished runs of these benches that do not count. Each lost one case to the restore race
+# (`rm: cannot remove '.local/state/omarchy'`), so the round ran the bench again.
+TYPED_VOID = [193, 203, 215]
+STOCK_BENCH = "omarchy-agentic-stock-skills"
+TYPED_CONTROLS = ("linux-agentic-triage", "linux-agentic-deep-triage")
+TASKS_ROUND = 3          # the per-task figure uses the round with three repeats
+
+
+def _runs_by_id(repo):
+    return {r["id"]: r for r in _jsonl(repo, "runs.jsonl")}
+
+
+def _ending(c):
+    """How a typed case ended: finished, stall (a runner rule), limit, or setup."""
+    if c["status"] == "ok":
+        return "finished"
+    e = c["error"] or ""
+    if e.startswith("agent stalled"):
+        return "stall"
+    if e.startswith("agent exceeded"):
+        return "limit"
+    return "setup"
+
+
+@functools.lru_cache(maxsize=None)
+def typed_series(repo):
+    """[(round, heading, repeats, model, {bench: [case, ...]})], checked against the export."""
+    runs = _runs_by_id(repo)
+    by_run = {}
+    for c in _jsonl(repo, "cases.jsonl"):
+        by_run.setdefault(c["run_id"], []).append(c)
+    out = []
+    for rnd, heading, repeats, models in TYPED_ROUNDS:
+        for model, ids in models.items():
+            benches = {}
+            for rid in ids:
+                r = runs[rid]
+                if r["status"] != "done" or (r.get("params") or {}).get("input") != "typed":
+                    raise ValueError(f"run {rid} is not a finished typed run")
+                if r["repeats"] != repeats:
+                    raise ValueError(f"run {rid} has {r['repeats']} repeats, round {rnd} "
+                                     f"declares {repeats}")
+                if r["bench"] in benches:
+                    raise ValueError(f"round {rnd} counts {r['bench']} twice for {model}")
+                cs = [c for c in by_run.get(rid, []) if c["model"] == model]
+                if not cs or sorted({c["variant"] for c in cs}) != ["none", "stock"]:
+                    raise ValueError(f"run {rid}: {model} lacks one of none and stock")
+                bad = [c for c in cs if _ending(c) == "setup"]
+                if bad:
+                    raise ValueError(f"run {rid} counts but holds a setup error: "
+                                     f"{bad[0]['error'][:80]}")
+                benches[r["bench"]] = cs
+            if STOCK_BENCH not in benches or not all(b in benches for b in TYPED_CONTROLS):
+                raise ValueError(f"round {rnd} lacks a bench for {model}")
+            out.append((rnd, heading, repeats, model, benches))
+    return out
+
+
+def _checks(cases, variant):
+    cs = [c for c in cases if c["variant"] == variant]
+    return (sum(c["n_post_passed"] for c in cs), sum(c["n_post"] for c in cs), len(cs))
+
+
+def tool_paired(repo, rid, model):
+    """lift_test.py's paired comparison for one model in one run, through its own functions.
+
+    Only quantities that need no random draw are kept, plus the sampled p when there are
+    more than EXACT_MAX pairs. That p is drawn from lift_test.AUX reset to its seed, which is
+    the first draw `lift_test.py <run> --export` makes for a run holding one model, so the
+    page and the command print the same p. A run holding two models with that many pairs
+    would need the tool's draw order, and raises instead.
+    """
+    lt = _lift_test(repo)
+    _, rows = lt.scored(rid, model)
+    treat = lt.treatment({v for v, *_ in rows})
+    if treat != "stock":
+        raise ValueError(f"run {rid}: expected the stock arm, got {treat}")
+    pr, lone = lt.pairs(rows, treat, model)
+    diffs = [b - a for a, b in pr]
+    if len(diffs) > lt.EXACT_MAX:
+        if len(_runs_by_id(repo)[rid]["models"]) != 1:
+            raise ValueError(f"run {rid}: a sampled p for one of several models is not shown")
+        lt.AUX = random.Random(AUX_SEED)
+    p, exact = lt.sign_flip_p(diffs)
+    return {"diff": _mean(diffs), "p": p, "exact": exact, "n": len(diffs), "lone": lone,
+            "up": sum(d > 1e-12 for d in diffs), "down": sum(d < -1e-12 for d in diffs)}
+
+
+AUX_SEED = 20261206      # lift_test.py's AUX seed
+
+
+def _pfmt(p):
+    return "p<0.001" if p < 0.001 else f"p {p:.3f}"
+
+
+def _runs_text(cases):
+    return "run " + _list(sorted({c["run_id"] for c in cases}))
+
+
+@register("results-typed-stock-skills")
+def fig_typed_stock(ctx):
+    panels, gains = [], []
+    for rnd, heading, _, _ in TYPED_ROUNDS:
+        rows = []
+        for r, _, r_rep, model, benches in typed_series(ctx.repo):
+            if r != rnd:
+                continue
+            cs = benches[STOCK_BENCH]
+            (kn, nn, cn), (ks, ns, csn) = _checks(cs, "none"), _checks(cs, "stock")
+            rows.append((f"{TYPED_MODELS[model]}, {_runs_text(cs)}", [kn / nn, ks / ns],
+                         [f"{kn}/{nn}", f"{ks}/{ns}"]))
+            gains.append((ks - kn, r_rep, nn))
+        panels.append(svg.paired_bars(
+            f"{ctx.name}-r{rnd}", rows,
+            [("no skills", svg.BARE), ("seven stock skills", svg.SKILL)],
+            f"Checks passed on {STOCK_BENCH}, {heading}", max_value=1.0, heading=heading))
+    void = []
+    for c in _jsonl(ctx.repo, "cases.jsonl"):
+        if c["run_id"] in TYPED_VOID and _ending(c) == "setup":
+            void.append(f"run {c['run_id']} ({c['task_id']})")
+    ahead = sum(1 for g in gains if g[0] > 0)
+    one = [g for g in gains if g[1] == 1]
+    cap = (f"Machine-state checks passed on {STOCK_BENCH}, twelve tasks, without skills and with "
+           "the seven skills Omarchy 4.6 installs, on the same cases. Each bar is checks passed "
+           "over checks graded, and the count is printed beside it. The stock arm passed more "
+           f"checks in {ahead} of {len(gains)} series. In the one repeat rounds the gain was "
+           f"{min(g[0] for g in one)} to {max(g[0] for g in one)} checks of {one[0][2]}. "
+           "Each round is its own series and the rounds are not pooled. Rounds 1, 2 and 4 are "
+           "one repeat per cell, twelve cases per arm, and round 3 is three repeats. Finished "
+           "runs of this bench that do not count, each for one case that ended on a setup error "
+           f"in the restore step: {_list(void)}.")
+    return svg.figure(ctx.name, "Omarchy's own skills raise the score on the bench built "
+                      "for them", panels, cap)
+
+
+@register("results-typed-lift")
+def fig_typed_lift(ctx):
+    runs = _runs_by_id(ctx.repo)
+    groups, vals, stock_rows, ctrl_p, sampled = [], [], [], [], []
+    for rnd, _, _, model, benches in typed_series(ctx.repo):
+        pts, res_by = [], {}
+        for bench, label, color in ((STOCK_BENCH, "skills", svg.OMARCHY),
+                                    (TYPED_CONTROLS[0], "triage", svg.CONTROL),
+                                    (TYPED_CONTROLS[1], "deep triage", svg.CONTROL)):
+            rid = benches[bench][0]["run_id"]
+            res = tool_paired(ctx.repo, rid, model)
+            res_by[bench] = res
+            vals.append(res["diff"] * 100)
+            pts.append(Point(f"{label} {res['n']}", res["diff"] * 100, color=color,
+                             text=f"{pt(res['diff'])} {_pfmt(res['p'])}"))
+            if bench != STOCK_BENCH:
+                ctrl_p.append(res["p"])
+            if not res["exact"]:
+                sampled.append(str(rid))
+        st = res_by[STOCK_BENCH]
+        groups.append((TYPED_MODELS[model],
+                       f"round {rnd}, up {st['up']}, down {st['down']}", pts))
+        stock_rows.append((rnd, model, st))
+    domain, ticks = _ticks(min(vals + [0]), max(vals + [0]), 20)
+    chart = svg.dot_interval(
+        ctx.name, groups, "Paired difference, stock skills minus no skills, per model and round",
+        domain, ticks, series=[("stock-skills bench", svg.OMARCHY), ("controls", svg.CONTROL)],
+        axis_label="stock minus none, percentage points")
+    sig = [f"{TYPED_MODELS[m]} in round {r}" for r, m, s in stock_rows if s["p"] < 0.05]
+    nsig = [f"{TYPED_MODELS[m]} in round {r} ({_pfmt(s['p'])})" for r, m, s in stock_rows
+            if s["p"] >= 0.05]
+    cap = ("Computed with skillbench/tools/lift_test.py's own functions, imported by the site "
+           "build. A pair is the same model, task and repeat under both arms in one run, and a "
+           "case's score is its checks passed over its checks graded. Each dot is the mean of "
+           "the stock score minus the no-skills score over the pairs, and p is the tool's "
+           "two-sided sign-flip test. Each row's label names the bench (skills for the "
+           "stock-skills bench, then the two controls) and its number of pairs. The header line "
+           "counts the stock-skills pairs that went up and down, and the rest were tied. p is exact up to 20 pairs, with a floor of "
+           "2 over 2 to the power of the pairs, so two pairs cannot go below 0.5 and three "
+           "cannot go below 0.25. "
+           + (f"Runs {_list(sampled)} have more pairs, and their p is sampled exactly as the "
+              "tool samples it. " if sampled else "")
+           + "No interval is drawn, because the tool's intervals depend on the order of its "
+           f"random draws. On {STOCK_BENCH} p is below 0.05 for "
+           f"{_list(sig) if sig else 'no series'}"
+           + (f", and not for {_list(nsig)}" if nsig else "") + ". "
+           + (f"No control difference has p below 0.05, and the smallest is {min(ctrl_p):.3f}. "
+              if min(ctrl_p) >= 0.05 else f"A control difference reaches p {min(ctrl_p):.3f}. ")
+           + "In round 3 the three repeats of a task count as separate pairs. Each round is a "
+           "separate test on the same twelve tasks, and no correction for the number of tests "
+           "is applied.")
+    return svg.figure(ctx.name, "The lift sits on the stock-skills bench and not on the "
+                      "controls", chart, cap)
+
+
+@register("results-typed-tasks")
+def fig_typed_tasks(ctx):
+    panels, notes = [], []
+    for rnd, heading, repeats, model, benches in typed_series(ctx.repo):
+        if rnd != TASKS_ROUND:
+            continue
+        cs = benches[STOCK_BENCH]
+        order = list(dict.fromkeys(c["task_id"] for c in sorted(cs, key=lambda c: c["id"])))
+        rows, down = [], []
+        for t in order:
+            tc = [c for c in cs if c["task_id"] == t]
+            (kn, nn, _), (ks, ns, _) = _checks(tc, "none"), _checks(tc, "stock")
+            rows.append((t, [kn / nn, ks / ns], [f"{kn}/{nn}", f"{ks}/{ns}"]))
+            if ks < kn:
+                down.append(f"{t} ({kn} to {ks} of {nn})")
+        notes.append(f"For {TYPED_MODELS[model]} the stock arm passed fewer checks on "
+                     + (_list(down) if down else "no task") + ".")
+        panels.append(svg.paired_bars(
+            f"{ctx.name}-{model.split('-')[0]}", rows,
+            [("no skills", svg.BARE), ("seven stock skills", svg.SKILL)],
+            f"Checks passed per task, {TYPED_MODELS[model]}, {_runs_text(cs)}",
+            max_value=1.0, heading=f"{TYPED_MODELS[model]}, {_runs_text(cs)}"))
+    cap = (f"Round {TASKS_ROUND}, {STOCK_BENCH}, three repeats per arm, so each bar is the "
+           "checks passed over three cases. The tasks come in pairs, two for each of the six "
+           "skills Omarchy 4.6 ships beside `omarchy`: game, plugin, theme, app, crash and "
+           "contribute. "
+           + " ".join(notes) + " Three cases per cell is too few to rank "
+           "tasks, so read this for where the two arms differ and not by how much.")
+    return svg.figure(ctx.name, "Where the stock skills make the difference, task by task",
+                      panels, cap)
+
+
+def _median(xs):
+    xs = sorted(xs)
+    if not xs:
+        return None
+    m = len(xs) // 2
+    return xs[m] if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
+
+
+def typed_arm_stats(repo):
+    """[(round, model, arm, stats)] over all seven benches of each counted series."""
+    out = []
+    for rnd, _, _, model, benches in typed_series(repo):
+        cs = [c for b in benches.values() for c in b]
+        for v in ("none", "stock"):
+            arm = [c for c in cs if c["variant"] == v]
+            tok = [c for c in arm if c["prompt_tokens"] is not None
+                   and c["completion_tokens"] is not None]
+            kinds = Counter(_ending(c) for c in arm)
+            lat = [c["latency_s"] for c in arm]
+            out.append((rnd, model, v, {
+                "cases": len(arm), "passed": sum(c["n_post_passed"] for c in arm),
+                "graded": sum(c["n_post"] for c in arm), "kinds": kinds,
+                "t_med": _median(lat), "t_sum": sum(lat),
+                "t_med_fin": _median([c["latency_s"] for c in arm if _ending(c) == "finished"]),
+                "in_med": _median([c["prompt_tokens"] for c in tok]),
+                "out_med": _median([c["completion_tokens"] for c in tok]),
+                "n_tok": len(tok)}))
+    return out
+
+
+def _k(v):
+    return f"{v / 1000:,.0f}k" if v >= 10000 else f"{v:,.0f}"
+
+
+@register("results-typed-cost")
+def fig_typed_cost(ctx):
+    stats = typed_arm_stats(ctx.repo)
+    rows = {}
+    for rnd, model, v, s in stats:
+        rows.setdefault((rnd, model), {})[v] = s
+    series = [("no skills", svg.BARE), ("seven stock skills", svg.SKILL)]
+
+    def panel(key, heading, value, text, top=None):
+        groups = []
+        for (rnd, model), arms in rows.items():
+            vs = [value(arms[a]) for a in ("none", "stock")]
+            groups.append((f"{TYPED_MODELS[model]}, round {rnd}", vs,
+                           [text(arms[a]) for a in ("none", "stock")]))
+        mx = top or max(max(g[1]) for g in groups) or 1
+        return svg.paired_bars(f"{ctx.name}-{key}", groups, series,
+                               f"{heading}, by model, round and arm", max_value=mx,
+                               heading=heading)
+
+    def ended(s):
+        return s["kinds"]["stall"] + s["kinds"]["limit"]
+
+    panels = [
+        panel("ended", "Cases the runner ended", lambda s: ended(s) / s["cases"],
+              lambda s: f"{ended(s)}/{s['cases']}"),
+        panel("time", "Median seconds per case", lambda s: s["t_med"],
+              lambda s: f"{s['t_med']:.0f} s"),
+        panel("in", "Median input tokens, summed", lambda s: s["in_med"],
+              lambda s: _k(s["in_med"])),
+        panel("out", "Median output tokens", lambda s: s["out_med"],
+              lambda s: _k(s["out_med"])),
+    ]
+    missing = sum(s["cases"] - s["n_tok"] for *_, s in stats)
+    setup = sum(s["kinds"]["setup"] for *_, s in stats)
+    cap = ("All seven benches of each counted series, per arm. A case the runner ended either "
+           "hit the 900 second limit or was stopped by one of its stall and loop rules. It is "
+           "graded as the machine stood, so it counts in every score above, and its time and "
+           "tokens stop where it was cut off. The medians include those cases, and the table "
+           "below gives the median time of finished cases alone. "
+           + ("No case in the counted runs ended on a setup error. " if not setup else
+              f"Cases in the counted runs that ended on a setup error: {setup}. ")
+           + "Input tokens are summed over every model request in a "
+           "case, fresh input plus cache reads, so a long case counts its conversation once per "
+           "turn. They are not the size of a prompt. "
+           f"Of these cases, {missing} have no token counts and are left out of the token "
+           "medians. Time is wall time for the whole case. It compares only between the models "
+           "of one round: in round 1 test1 and test2 ran on the workstation and test3 and test4 "
+           "on two Ryzen 7 2700 hosts, and in round 4 the two models generated at the same time, "
+           "each from its own RTX 3090, where earlier rounds took turns.")
+    return svg.figure(ctx.name, "How the typed cases ended, how long they took, and the tokens "
+                      "they used", panels, cap)
+
+
+@register("results-typed-stats")
+def fig_typed_stats(ctx):
+    head = ["model", "round", "arm", "cases", "checks", "own, rule, limit", "median s",
+            "median s, own end", "total min", "median in tokens", "median out tokens",
+            "with tokens"]
+    body = []
+    for rnd, model, v, s in typed_arm_stats(ctx.repo):
+        k = s["kinds"]
+        cells = [TYPED_MODELS[model], str(rnd), v, str(s["cases"]),
+                 f"{s['passed']}/{s['graded']}",
+                 f"{k['finished']}, {k['stall']}, {k['limit']}",
+                 f"{s['t_med']:.0f}",
+                 f"{s['t_med_fin']:.0f}" if s["t_med_fin"] is not None else "none",
+                 f"{s['t_sum'] / 60:.0f}", f"{s['in_med']:,.0f}", f"{s['out_med']:,.0f}",
+                 str(s["n_tok"])]
+        body.append("<tr>" + "".join(
+            f'<td style="{"white-space:nowrap" if i < 3 else "text-align:right"}">'
+            f'{svg.esc(c)}</td>'
+            for i, c in enumerate(cells)) + "</tr>")
+    table = ("<table><thead><tr>" + "".join(f"<th>{svg.esc(h)}</th>" for h in head)
+             + "</tr></thead><tbody>" + "".join(body) + "</tbody></table>")
+    cap = ("One row per model, round and arm, over all seven benches of the counted runs. "
+           "Checks are machine-state checks passed over checks graded. Own, rule and limit count "
+           "how the cases ended: on their own, stopped by a stall or loop rule, or at the 900 "
+           "second limit, and own end is the median over the cases that ended on their own. Times are wall time per case in seconds, and total minutes sum every case of "
+           "the arm. Token columns are medians over the cases that carry token counts, counted "
+           "in the last column. Input tokens are summed over every request in a case, fresh input "
+           "plus cache reads, and are not the size of a prompt. Rows compare only within one "
+           "round, and the time columns only between the models of one round.")
+    return svg.figure(ctx.name, "Every measured statistic per model, round and arm", table, cap)

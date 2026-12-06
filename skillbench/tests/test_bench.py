@@ -987,3 +987,99 @@ def test_a_few_tool_calls_in_rotation_are_a_loop_and_varied_work_is_not(tmp_path
                       '["bash",{"command":"make && echo ok"}]', '["write",{"path":"a"}]',
                       '["bash",{"command":"ls | wc -l"}]', "not json"):
         assert not vmmod.prints_only(busy_call)
+
+
+def test_together_starts_each_case_on_every_vm_at_once_and_the_faster_vm_waits(monkeypatch):
+    from app import runner
+
+    class Machine:
+        agent, variants = "pi", ["none", "stock"]
+
+        def __init__(self, name, model, seconds):
+            self.name, self.host, self.model, self.seconds = name, name, model, seconds
+
+        async def ready(self):
+            return True
+
+    fast, slow = Machine("a", "m-fast", 0.01), Machine("b", "m-slow", 0.05)
+    log = []
+
+    async def case(machine, run_id, bench, task, model, idx, files, params, variant=None, gate=None):
+        await asyncio.sleep(machine.seconds / 2)              # set-up takes each VM a different time
+        await gate.arrive(machine.name)
+        log.append(("start", machine.name, task["id"], variant, model))
+        await asyncio.sleep(machine.seconds)
+        log.append(("end", machine.name, task["id"], variant, model))
+
+    monkeypatch.setattr(runner, "_typed_pool", lambda: [fast, slow])
+    monkeypatch.setattr(runner, "_one_typed_case", case)
+    monkeypatch.setattr(runner.spec, "skill_files_for", lambda v: ([], None))
+    bench = {"tasks": [{"id": "t1"}, {"id": "t2"}]}
+    asyncio.run(runner._execute_typed(1, bench, ["m-fast", "m-slow"], 1,
+                                      {"input": "typed", "together": True}, False))
+
+    # Four steps (two tasks, two variants), and each is: both start, then both end.
+    assert len(log) == 16
+    for step in range(4):
+        chunk = log[step * 4:step * 4 + 4]
+        assert [e[0] for e in chunk] == ["start", "start", "end", "end"]
+        assert {e[1] for e in chunk[:2]} == {"a", "b"}
+        assert len({(e[2], e[3]) for e in chunk}) == 1        # same task, same variant
+    assert all(e[4] == {"a": "m-fast", "b": "m-slow"}[e[1]] for e in log)
+    # The second task runs the variants in the other order, as the turn-taking loop does.
+    assert [log[i][3] for i in (0, 4, 8, 12)] == ["none", "stock", "stock", "none"]
+
+    # Two VMs on one model cannot run side by side: they would share one server.
+    slow.model = "m-fast"
+    with pytest.raises(runner.RunError):
+        asyncio.run(runner._execute_typed(1, bench, ["m-fast"], 1, {"together": True}, False))
+
+
+def test_the_start_gate_releases_everyone_together_and_a_vm_that_fails_does_not_hold_the_rest():
+    async def scenario():
+        gate, order = vmmod.StartGate(3), []
+
+        async def party(name, delay):
+            await asyncio.sleep(delay)
+            await gate.arrive(name)
+            order.append((name, asyncio.get_event_loop().time()))
+
+        async def broken():
+            await asyncio.sleep(0.03)
+            gate.leave("c")                                   # its case failed before typing
+            gate.leave("c")                                   # and leaving twice counts once
+
+        await asyncio.wait_for(asyncio.gather(party("a", 0), party("b", 0.01), broken()), 2)
+        return order
+
+    order = asyncio.run(scenario())
+    assert {n for n, _ in order} == {"a", "b"}
+    assert abs(order[0][1] - order[1][1]) < 0.005             # released in the same moment
+
+
+def test_a_typed_pi_case_keeps_what_the_session_record_measured():
+    import json
+    from app import runner
+    def rec(ts, **msg):
+        return json.dumps({"type": "message", "timestamp": ts, "message": msg})
+    raw = "\n".join([
+        rec("2026-12-06T14:55:54.000Z", role="system", content=[]),
+        rec("2026-12-06T14:55:54.352Z", role="user", content=[{"type": "text", "text": "go"}]),
+        rec("2026-12-06T14:55:55.500Z", role="assistant", durationMs=1100, stopReason="toolUse",
+            content=[{"type": "thinking", "thinking": "x"}, {"type": "toolCall", "id": "a"},
+                     {"type": "toolCall", "id": "b"}],
+            usage={"input": 43, "output": 81, "cacheRead": 3452, "reasoning": 7, "totalTokens": 3576}),
+        rec("2026-12-06T14:55:55.600Z", role="toolResult", toolName="read", isError=False, durationMs=20),
+        rec("2026-12-06T14:55:55.700Z", role="toolResult", toolName="bash", isError=True, durationMs=30),
+        "not json at all",
+        rec("2026-12-06T14:55:57.352Z", role="assistant", durationMs=900, stopReason="stop",
+            content=[{"type": "text", "text": "done"}],
+            usage={"input": 500, "output": 19, "cacheRead": 3575, "totalTokens": 4094}),
+    ])
+    assert runner._typed_stats("pi", raw) == {
+        "requests": 2, "tool_calls": 2, "tool_errors": 1, "input_fresh": 543,
+        "input_cached": 7027, "output": 100, "reasoning": 7, "context_peak": 4094,
+        "tools": {"read": 1, "bash": 1}, "model_s": 2.0, "tool_s": 0.05, "turn_s": 3.0}
+    # No assistant message means nothing was measured, and opencode's record is not read.
+    assert runner._typed_stats("pi", rec("2026-12-06T14:55:54.352Z", role="user", content="go")) == {}
+    assert runner._typed_stats("opencode", raw) == {}

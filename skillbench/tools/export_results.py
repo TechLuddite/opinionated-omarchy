@@ -46,7 +46,10 @@ DB = REPO / "skillbench" / "data" / "skillbench.db"
 OUT = REPO / "skillbench" / "results"
 
 # Keys inside case_result.request worth keeping. The prompt is not one of them; see above.
-REQUEST_KEYS = ("lane", "vm", "queue_wait_s")
+# `stats` is what a typed pi case measured about itself (requests, tool calls, fresh and
+# cached input, time in the model and in tools), kept whole. Runs before 220 have none: the
+# runner started recording it on 2026-12-06 and the session records of earlier cases are gone.
+REQUEST_KEYS = ("lane", "vm", "queue_wait_s", "stats", "agent_version", "stalled")
 
 # An opencode agentic transcript is 20k to 115k characters of JSON events per case, and it
 # was 78% of this export the first time one was banked. The DISTILLED facts below are what

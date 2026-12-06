@@ -55,7 +55,7 @@ def text(rel):
 class Rendering(unittest.TestCase):
     def test_every_figure_is_deterministic_and_well_formed(self):
         names = mine()
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 17)
         for name in names:
             with self.subTest(figure=name):
                 a = site_figures.render(name, "test")
@@ -275,6 +275,63 @@ class ModelsPage(unittest.TestCase):
                 self.assertTrue(hits)
                 if "run 22" not in r["what happened"]:
                     self.assertEqual(hits, [21])
+
+
+def _typed_cases():
+    """Typed cases straight from the export, with no reader from bench.py involved."""
+    res = REPO / "skillbench" / "results"
+    with (res / "runs.jsonl").open(encoding="utf-8") as fh:
+        runs = {r["id"]: r for r in map(json.loads, fh)
+                if (r.get("params") or {}).get("input") == "typed"}
+    with (res / "cases.jsonl").open(encoding="utf-8") as fh:
+        cases = [c for c in map(json.loads, fh) if c["run_id"] in runs]
+    return runs, cases
+
+
+class TypedLane(unittest.TestCase):
+    def test_cases_per_bench(self):
+        runs, cases = _typed_cases()
+        per = {}
+        for c in cases:
+            key = (runs[c["run_id"]]["bench"], c["variant"])
+            per[key] = per.get(key, 0) + 1
+        d = desc("skillbench-typed-cases")
+        for b in {k[0] for k in per}:
+            with self.subTest(bench=b):
+                self.assertIn(f"{b}: none {per.get((b, 'none'), 0)}, "
+                              f"stock {per.get((b, 'stock'), 0)}", d)
+
+    def test_cases_per_model_and_how_they_ended(self):
+        runs, cases = _typed_cases()
+        per = {}
+        for c in cases:
+            e = (c["error"] or "").lower()
+            kind = ("finished" if c["status"] == "ok" else
+                    "ended by the runner" if re.search(r"exceeded|stalled", e) else
+                    "harness or server error" if "ended the turn with an error" in e else
+                    "setup error")
+            m = per.setdefault(c["model"], {"runs": set()})
+            m["runs"].add(c["run_id"])
+            m[kind] = m.get(kind, 0) + 1
+        d = desc("models-typed-cases")
+        for model, m in per.items():
+            lo, hi = min(m["runs"]), max(m["runs"])
+            span = f"run {lo}" if lo == hi else f"runs {lo} to {hi}"
+            counts = [m.get(k, 0) for k in bench.OUTCOMES]
+            with self.subTest(model=model):
+                self.assertIn(f"{model}, {span}: {sum(counts)} cases, " + ", ".join(
+                    f"{n} {k}" for n, k in zip(counts, bench.OUTCOMES)), d)
+
+    def test_card_figure_shows_every_table_row(self):
+        md = text(PAGES["models"])
+        sec = md.split("## The models the typed lane runs", 1)[1].split("\n## ", 1)[0]
+        lines = [ln for ln in sec.split("\n") if re.match(r"^\| [A-Za-z]", ln)][1:]
+        self.assertTrue(lines)
+        d = desc("models-typed-card")
+        for ln in lines:
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            with self.subTest(model=cells[0]):
+                self.assertIn(f"{cells[0]}: {cells[4].split()[0]} of 24 GiB", d)
 
 
 class ZenPage(unittest.TestCase):
