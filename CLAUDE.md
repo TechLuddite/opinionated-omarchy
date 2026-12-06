@@ -104,6 +104,8 @@ tools/                   host-side scripts, not part of the corpus
   bench-preflight.py     check, fix and watch the typed bench before and during a run.
                          Run `check --fix` and `canary` BEFORE every typed run
   gliff-keepalive.sh     reconnects the viewer windows and keeps the VMs awake
+  runpod-pod-setup.sh    what a rented pod runs at start to serve Inkling IQ3_S. The RunPod
+                         template holds a copy, so this file is the record and not the source
   tests/                 unit tests for bench-preflight.py
 writeups/                post-mortems worth keeping outside the journal
 docs/                    DERIVED public site; NOT tracked, built by build_site.py + CI
@@ -518,11 +520,21 @@ round used, and what an agent repeating it needs:
   the pod's loopback and has no API key. `ufw` allows test3's address to port 8082 and nothing
   else. With the tunnel down, an Inkling run records connection errors. To serve Inkling locally
   again, change the entry back to port 8081.
-- **The pod is stopped, not deleted.** Its volume holds the model and a copy of the llama.cpp
-  binaries, and it bills a small storage fee while it exists. The API key is in
-  `~/.config/runpod/api_key`, entered by the operator. Never print it, and never start, resize or
-  delete a pod without the operator approving that action. After a restart the pod image's nginx
-  holds port 8081 again and has to be stopped before llama-server starts.
+- **There is no pod. A template rebuilds one.** The pod was deleted on 2026-12-06, because a
+  stopped pod's storage fee passes the cost of a rebuild after 16 to 21 hours. The operator's
+  RunPod template `llama-3090` carries a start command that writes `tools/runpod-pod-setup.sh` into
+  the pod and runs it in the background. The script builds llama.cpp b12864, downloads the model at
+  a pinned revision, checks its sha256, stops the image's nginx, which holds port 8081, and starts
+  llama-server on the pod's loopback. `/workspace/setup.log` has the progress, and
+  `/workspace/READY` or `/workspace/FAILED` marks the end. The template also sets `PUBLIC_KEY` to
+  the public half of `~/.ssh/runpod_ed25519`. **The start command has never run on a pod.** It
+  passed a syntax check and the template holds the script byte for byte. If it fails, ssh still
+  comes up and `/pod-setup.sh` can be run by hand. The template stores a base64 copy, so after
+  editing the script, save the template again and compare the two.
+- **A new pod has a new address.** `runpod-inkling-tunnel.service` still names the deleted pod's
+  address and ssh port. Set both from the new pod before starting the unit.
+- **The API key is in `~/.config/runpod/api_key`**, entered by the operator. Never print it, and
+  never create, start, resize or delete a pod without the operator approving that action.
 - **`bench-preflight.py` does not know any of this.** Its model checks assume port 8081 and one
   model per run, so `round`, `watch` and `canary` were not used. The round ran from a script kept
   outside the repo, and nothing watched the cases. Before the next side by side round, teach the
