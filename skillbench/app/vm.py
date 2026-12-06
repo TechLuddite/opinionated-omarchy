@@ -61,6 +61,37 @@ class VMError(RuntimeError):
     pass
 
 
+class StartGate:
+    """Holds every VM of a side by side step at "prompt typed" until all are there.
+
+    Each VM types its prompt, opens the connection that will press Return, and calls
+    arrive(). The last arrival releases all of them in the same turn of the event loop,
+    so the Returns leave within a few milliseconds of each other. A VM whose case fails
+    before it gets that far calls leave(), or the others would wait for it forever.
+    """
+
+    def __init__(self, parties):
+        self.left = parties
+        self.seen = set()
+        self.open = asyncio.Event()
+        if parties <= 0:
+            self.open.set()
+
+    def _count(self, who):
+        if who not in self.seen:
+            self.seen.add(who)
+            self.left -= 1
+            if self.left <= 0:
+                self.open.set()
+
+    async def arrive(self, who):
+        self._count(who)
+        await self.open.wait()
+
+    def leave(self, who):
+        self._count(who)
+
+
 def _parse_hosts(raw):
     """'test4=172.20.20.131,test5=10.0.0.2' -> {'test4': '172.20.20.131', ...}"""
     out = {}
@@ -506,8 +537,47 @@ class VM:
             "hyprctl dispatch \"hl.dsp.window.close({ window = \\\"address:$a\\\" })\" "
             ">/dev/null 2>&1; done; sleep 1; true", timeout=40)
 
+    async def _arm_return(self):
+        """Open a connection that presses Return the moment it is sent a line.
+
+        Making an ssh connection takes a few hundred milliseconds and varies, so a
+        Return sent with a fresh connection per VM lands at a different moment on each.
+        This one is made ahead of time and waits on stdin. It checks focus again before
+        the key, on the VM, because other VMs may have kept this one waiting.
+        """
+        command = (SESSION_ENV + "echo armed; read -r _ || exit 4; "
+                   f"timeout 5 hyprctl dispatch 'hl.dsp.focus({{ window = \"class:^{HARNESS_APP_ID}$\" }})' "
+                   ">/dev/null 2>&1; sleep 0.4; "
+                   f'[ "$(timeout 5 hyprctl -j activewindow | jq -r .class)" = {HARNESS_APP_ID} ] || exit 3; '
+                   "wtype -k Return")
+        proc = await asyncio.create_subprocess_exec(
+            "ssh", *SSH_OPTS, f"{self.user}@{self.host}", f"bash -lc {shlex.quote(command)}",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT)
+        try:
+            line = await asyncio.wait_for(proc.stdout.readline(), 30)
+        except asyncio.TimeoutError:
+            line = b""
+        if line.strip() != b"armed":
+            proc.kill()
+            raise VMError(f"{self.name}: could not prepare the Return key: {line.decode(errors='replace').strip()[:200]}")
+        return proc
+
+    async def _fire_return(self, proc):
+        proc.stdin.write(b"\n")
+        await proc.stdin.drain()
+        try:
+            rc = await asyncio.wait_for(proc.wait(), 20)
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise VMError(f"{self.name}: the Return key did not go through")
+        if rc == 3:
+            raise VMError(f"{self.name}: focus left the harness terminal before Return")
+        if rc != 0:
+            raise VMError(f"{self.name}: pressing Return failed with exit {rc}")
+
     async def run_typed(self, window, launch, prompt, done_probe, timeout,
-                        startup=10, poll=4, loop_probe=None):
+                        startup=10, poll=4, loop_probe=None, gate=None):
         """Run one case the way a person would. -> timed_out.
 
         Opens the harness's own interactive TUI in a floating terminal on the VM's
@@ -579,7 +649,18 @@ class VM:
             raise VMError(f"{self.name}: wtype failed: {out.strip()[:200]}")
         if not await self._harness_focused():
             raise VMError(f"{self.name}: focus left the harness terminal before Return")
-        await self.run(SESSION_ENV + "wtype -k Return", timeout=20)
+        if gate:
+            # Side by side: the prompt is typed and waits. Return goes out on every VM
+            # at once when the last one has typed its own.
+            armed = await self._arm_return()
+            try:
+                await gate.arrive(self.name)
+            except BaseException:
+                armed.kill()
+                raise
+            await self._fire_return(armed)
+        else:
+            await self.run(SESSION_ENV + "wtype -k Return", timeout=20)
 
         watch_path = posixpath.join(work, "watch.sh")
         await self.put(watch_path, WATCH_SCRIPT, mode="755")

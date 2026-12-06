@@ -1004,7 +1004,9 @@ def test_together_starts_each_case_on_every_vm_at_once_and_the_faster_vm_waits(m
     fast, slow = Machine("a", "m-fast", 0.01), Machine("b", "m-slow", 0.05)
     log = []
 
-    async def case(machine, run_id, bench, task, model, idx, files, params, variant=None):
+    async def case(machine, run_id, bench, task, model, idx, files, params, variant=None, gate=None):
+        await asyncio.sleep(machine.seconds / 2)              # set-up takes each VM a different time
+        await gate.arrive(machine.name)
         log.append(("start", machine.name, task["id"], variant, model))
         await asyncio.sleep(machine.seconds)
         log.append(("end", machine.name, task["id"], variant, model))
@@ -1031,3 +1033,25 @@ def test_together_starts_each_case_on_every_vm_at_once_and_the_faster_vm_waits(m
     slow.model = "m-fast"
     with pytest.raises(runner.RunError):
         asyncio.run(runner._execute_typed(1, bench, ["m-fast"], 1, {"together": True}, False))
+
+
+def test_the_start_gate_releases_everyone_together_and_a_vm_that_fails_does_not_hold_the_rest():
+    async def scenario():
+        gate, order = vmmod.StartGate(3), []
+
+        async def party(name, delay):
+            await asyncio.sleep(delay)
+            await gate.arrive(name)
+            order.append((name, asyncio.get_event_loop().time()))
+
+        async def broken():
+            await asyncio.sleep(0.03)
+            gate.leave("c")                                   # its case failed before typing
+            gate.leave("c")                                   # and leaving twice counts once
+
+        await asyncio.wait_for(asyncio.gather(party("a", 0), party("b", 0.01), broken()), 2)
+        return order
+
+    order = asyncio.run(scenario())
+    assert {n for n, _ in order} == {"a", "b"}
+    assert abs(order[0][1] - order[1][1]) < 0.005             # released in the same moment

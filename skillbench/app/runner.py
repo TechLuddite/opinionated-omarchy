@@ -653,7 +653,7 @@ def _parse_typed_transcript(agent, raw):
 
 
 async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill_files, params,
-                          variant=None):
+                          variant=None, gate=None):
     """One case on one VM: reset, seed, type the prompt into the harness, grade."""
     agent, variant = machine.agent, variant or machine.variant
     label = f"{model}@{agent}"
@@ -711,7 +711,7 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         limit = params.get("agent_timeout") or AGENT_TIMEOUT
         loop = _pi_loop_probe(work) if agent == "pi" else None
         timed_out = await machine.run_typed(window, launch, task["prompt"], done, timeout=limit,
-                                            loop_probe=loop)
+                                            loop_probe=loop, **({"gate": gate} if gate else {}))
         _, raw = await machine.run(transcript, timeout=90)
         shot = os.path.join(SHOTS_DIR, f"run{run_id}",
                             f"{machine.name}-{window}.png")
@@ -759,6 +759,8 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
                        error=f"{type(e).__name__}: {e}"[:500],
                        latency_s=round(time.monotonic() - t0, 3))
     finally:
+        if gate:
+            gate.leave(machine.name)    # no effect once it has arrived; frees the others if it never did
         try:
             await machine.run(SHOW_STOCK, timeout=30)
         except Exception:
@@ -794,8 +796,9 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
 
     # params.together runs the models side by side. It needs every model on its own
     # server and its own VM, which is what a second GPU gives. For each task and repeat,
-    # every VM starts its first variant at the same moment, and the next variant starts
-    # only when every VM has finished the one before, so a faster model waits.
+    # every VM types its first variant's prompt and holds it, Return is pressed on all of
+    # them at once (vm.StartGate), and the next variant starts only when every VM has
+    # finished the one before, so a faster model waits.
     if (params or {}).get("together"):
         paired = [m for m in machines if m.model in models]
         loose = [m.name for m in machines if not m.model]
@@ -809,7 +812,7 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
                 for step in range(max(len(m.variants) for m in paired)):
                     if run_id in _stopping:
                         return
-                    jobs = []
+                    due = []
                     for machine in paired:
                         order = machine.variants[::-1] if (t_idx + idx) % 2 else machine.variants
                         if step >= len(order):
@@ -817,9 +820,14 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
                         variant = order[step]
                         if (task["id"], f"{machine.model}@{machine.agent}", variant, idx) in done:
                             continue
-                        jobs.append(_one_typed_case(machine, run_id, bench, task, machine.model,
-                                                    idx, files[variant], params, variant=variant))
-                    await asyncio.gather(*jobs)
+                        due.append((machine, variant))
+                    # Every VM types its prompt and holds it. Return is pressed on all of
+                    # them at once, so the models start the turn at the same moment.
+                    gate = vm.StartGate(len(due))
+                    await asyncio.gather(*(
+                        _one_typed_case(machine, run_id, bench, task, machine.model, idx,
+                                        files[variant], params, variant=variant, gate=gate)
+                        for machine, variant in due))
         models = []                                     # the turn-taking loop below has nothing left
 
     for model in models:
