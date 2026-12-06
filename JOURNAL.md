@@ -179,7 +179,17 @@ wholly on the card. Qwen4 reads a 10.73 GiB table from the workstation's SSD whi
 rented machine's disk would have changed that. The pod's llama-server listened on its loopback
 only. test3 reached it through an ssh tunnel from the workstation's port 8082, and `ufw` allowed
 that port to test3's address alone. The round cost $2.44 of credit. The pod was stopped when the
-last case finished and keeps its volume.
+last case finished.
+
+**The pod is deleted, and a template stands in for it.** A stopped pod bills $0.008 an hour for
+its volume, and a rebuild is an estimated 15 to 20 minutes at $0.507 an hour, so keeping the pod
+costs more than rebuilding it once the next run is 16 to 21 hours away. The operator made a
+template, `llama-3090`, and had the pod deleted the same day. The template's start command now
+runs `tools/runpod-pod-setup.sh`, which builds llama.cpp b12864, downloads the model at its pinned
+revision, checks the sha256 and starts the server on the pod's loopback, so a new pod should need
+no hands. That is not tested: the command passed a syntax check and was read back from the
+template, and it has not run on a pod. The tunnel unit on the workstation still names the deleted
+pod's address and has to be pointed at the next one.
 
 **Starting together.** A run with `"together": true` starts each case on both VMs at once and
 holds the faster VM until the slower one finishes. The first version, used for runs 212 and 213,
