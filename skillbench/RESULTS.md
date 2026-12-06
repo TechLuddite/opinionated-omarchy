@@ -181,8 +181,7 @@ an RTX 3090, with a 900 second limit per case.
 
 Each round counts one finished run per model and bench, for seven benches: four Omarchy benches,
 the stock-skills bench and the two general-Linux controls. Where a round runs a bench a second
-time, the journal says which run counts. Round 4 is not yet in the journal and was counted by the
-operator on 2026-12-06. What keeps the series apart:
+time, the journal says which run counts. What keeps the series apart:
 
 - **Round 1 against the rest.** In round 1 test1 and test2 ran on the workstation and test3 and
   test4 on two Ryzen 7 2700 hosts, so its timings do not compare across models. Inkling
