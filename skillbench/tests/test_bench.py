@@ -1055,3 +1055,31 @@ def test_the_start_gate_releases_everyone_together_and_a_vm_that_fails_does_not_
     order = asyncio.run(scenario())
     assert {n for n, _ in order} == {"a", "b"}
     assert abs(order[0][1] - order[1][1]) < 0.005             # released in the same moment
+
+
+def test_a_typed_pi_case_keeps_what_the_session_record_measured():
+    import json
+    from app import runner
+    def rec(ts, **msg):
+        return json.dumps({"type": "message", "timestamp": ts, "message": msg})
+    raw = "\n".join([
+        rec("2026-12-06T14:55:54.000Z", role="system", content=[]),
+        rec("2026-12-06T14:55:54.352Z", role="user", content=[{"type": "text", "text": "go"}]),
+        rec("2026-12-06T14:55:55.500Z", role="assistant", durationMs=1100, stopReason="toolUse",
+            content=[{"type": "thinking", "thinking": "x"}, {"type": "toolCall", "id": "a"},
+                     {"type": "toolCall", "id": "b"}],
+            usage={"input": 43, "output": 81, "cacheRead": 3452, "reasoning": 7, "totalTokens": 3576}),
+        rec("2026-12-06T14:55:55.600Z", role="toolResult", toolName="read", isError=False, durationMs=20),
+        rec("2026-12-06T14:55:55.700Z", role="toolResult", toolName="bash", isError=True, durationMs=30),
+        "not json at all",
+        rec("2026-12-06T14:55:57.352Z", role="assistant", durationMs=900, stopReason="stop",
+            content=[{"type": "text", "text": "done"}],
+            usage={"input": 500, "output": 19, "cacheRead": 3575, "totalTokens": 4094}),
+    ])
+    assert runner._typed_stats("pi", raw) == {
+        "requests": 2, "tool_calls": 2, "tool_errors": 1, "input_fresh": 543,
+        "input_cached": 7027, "output": 100, "reasoning": 7, "context_peak": 4094,
+        "tools": {"read": 1, "bash": 1}, "model_s": 2.0, "tool_s": 0.05, "turn_s": 3.0}
+    # No assistant message means nothing was measured, and opencode's record is not read.
+    assert runner._typed_stats("pi", rec("2026-12-06T14:55:54.352Z", role="user", content="go")) == {}
+    assert runner._typed_stats("opencode", raw) == {}

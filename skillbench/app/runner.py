@@ -32,6 +32,7 @@ import json
 import os
 import shlex
 import time
+from datetime import datetime
 
 import httpx
 
@@ -652,6 +653,80 @@ def _parse_typed_transcript(agent, raw):
     return "\n\n".join(said), tin or None, tout or None, " ".join(asked), failure
 
 
+def _stamp(text):
+    """An ISO timestamp from a session record as seconds, or None."""
+    try:
+        return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _typed_stats(agent, raw):
+    """What a pi session record measured about one case, as flat numbers, or {}.
+
+    Until 2026-12-06 a typed case kept two numbers from this record, and the first of them,
+    prompt_tokens, adds fresh input to cache reads over every request, so it could not say
+    how much the model actually read anew. These are the parts:
+
+      requests        model requests the harness made, one per assistant message
+      tool_calls      tool calls the model issued, and tool_errors the ones that failed
+      tools           calls per tool name
+      input_fresh     input tokens the server had to read, summed over requests
+      input_cached    input tokens served from the prompt cache, summed over requests
+      output          output tokens, reasoning included, and `reasoning` that part alone
+      context_peak    the largest total of one request, which is how full the window got
+      model_s         time inside model requests, by the harness's own durationMs
+      tool_s          time inside tool calls, by the same field
+      turn_s          from the user's message to the last record: the agent's turn alone,
+                      where latency_s on the case also holds the reset, the seed, the typing
+                      and the grading
+
+    A case the runner ended has the numbers up to that moment. opencode's record has a
+    different shape and is not read here, so an opencode case gets {}.
+    """
+    if agent != "pi":
+        return {}
+    n = {"requests": 0, "tool_calls": 0, "tool_errors": 0, "input_fresh": 0, "input_cached": 0,
+         "output": 0, "reasoning": 0, "context_peak": 0}
+    tools, model_ms, tool_ms, start, last, seen = {}, 0, 0, None, None, False
+    for line in raw.splitlines():
+        try:
+            rec = json.loads(line)
+            msg = rec.get("message") or {}
+            role = msg.get("role")
+        except (ValueError, AttributeError):
+            continue
+        when = _stamp(rec.get("timestamp"))
+        if when is not None:
+            last = when
+            if role == "user" and start is None:
+                start = when
+        if role == "assistant":
+            seen = True
+            n["requests"] += 1
+            u = msg.get("usage") or {}
+            n["input_fresh"] += u.get("input") or 0
+            n["input_cached"] += u.get("cacheRead") or 0
+            n["output"] += u.get("output") or 0
+            n["reasoning"] += u.get("reasoning") or 0
+            n["context_peak"] = max(n["context_peak"], u.get("totalTokens") or 0)
+            model_ms += msg.get("durationMs") or 0
+            for part in msg.get("content") or []:
+                if isinstance(part, dict) and part.get("type") == "toolCall":
+                    n["tool_calls"] += 1
+        elif role == "toolResult":
+            name = str(msg.get("toolName") or "?")
+            tools[name] = tools.get(name, 0) + 1
+            n["tool_errors"] += 1 if msg.get("isError") else 0
+            tool_ms += msg.get("durationMs") or 0
+    if not seen:
+        return {}
+    n.update(tools=tools, model_s=round(model_ms / 1000, 3), tool_s=round(tool_ms / 1000, 3))
+    if start is not None and last is not None:
+        n["turn_s"] = round(last - start, 3)
+    return n
+
+
 async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill_files, params,
                           variant=None, gate=None):
     """One case on one VM: reset, seed, type the prompt into the harness, grade."""
@@ -734,6 +809,9 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         # so between turns each VM shows its last case and not an empty desktop.
 
         output, tin, tout, asked, failure = _parse_typed_transcript(agent, raw or "")
+        stats = _typed_stats(agent, raw or "")
+        if stats:
+            request["stats"] = stats
         post = await vmchecks.run_post(machine, task) if task.get("post") else []
         # The harness's own record of the user's message is the proof of what was typed.
         # A prompt that arrived altered is a different question, so the case is an

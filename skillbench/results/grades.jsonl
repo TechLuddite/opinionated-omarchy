@@ -21519,3 +21519,865 @@
 {"case_id":5304,"run_id":208,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
 {"case_id":5304,"run_id":208,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
 {"case_id":5304,"run_id":208,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5305,"run_id":209,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5305,"run_id":209,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5306,"run_id":209,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5306,"run_id":209,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5307,"run_id":210,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5307,"run_id":210,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5308,"run_id":210,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5308,"run_id":210,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5309,"run_id":211,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5309,"run_id":211,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5310,"run_id":211,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5310,"run_id":211,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5311,"run_id":211,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5311,"run_id":211,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5312,"run_id":211,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5312,"run_id":211,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5313,"run_id":212,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5313,"run_id":212,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5313,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5314,"run_id":212,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5314,"run_id":212,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5314,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5315,"run_id":212,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5315,"run_id":212,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5315,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5316,"run_id":212,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5316,"run_id":212,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /foot/ -- exit 1"}
+{"case_id":5316,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5317,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5317,"run_id":212,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5318,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5318,"run_id":212,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5319,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5319,"run_id":212,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5320,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5320,"run_id":212,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5321,"run_id":212,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5321,"run_id":212,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5321,"run_id":212,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5321,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5322,"run_id":212,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`grep -rEq 'DP-1' ~/.config/hypr/` succeeds -- exit 1"}
+{"case_id":5322,"run_id":212,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`grep -rEq '1920x1080' ~/.config/hypr/` succeeds -- exit 1"}
+{"case_id":5322,"run_id":212,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5322,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5323,"run_id":212,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5323,"run_id":212,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5323,"run_id":212,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5323,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5324,"run_id":212,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5324,"run_id":212,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5324,"run_id":212,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5324,"run_id":212,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5325,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5325,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5325,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5325,"run_id":213,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*hl\\.unbind\\(/ -- exit 1"}
+{"case_id":5325,"run_id":213,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*o\\.bind\\(.*nautilus/ -- exit 1"}
+{"case_id":5325,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5326,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5326,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5326,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5326,"run_id":213,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*hl\\.unbind\\(/ -- exit 1"}
+{"case_id":5326,"run_id":213,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*o\\.bind\\(.*nautilus/ -- exit 1"}
+{"case_id":5326,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5327,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5327,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5327,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5327,"run_id":213,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*hl\\.unbind\\(/ -- exit 1"}
+{"case_id":5327,"run_id":213,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*o\\.bind\\(.*nautilus/ -- exit 1"}
+{"case_id":5327,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5328,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5328,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5328,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5328,"run_id":213,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*hl\\.unbind\\(/ -- exit 1"}
+{"case_id":5328,"run_id":213,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/.config/hypr/bindings.lua matches /^[^-]*o\\.bind\\(.*nautilus/ -- exit 1"}
+{"case_id":5328,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5329,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5329,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5329,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5329,"run_id":213,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5329,"run_id":213,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5329,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5330,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5330,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5330,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5330,"run_id":213,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/.config/hypr/looknfeel.lua matches /^[^-]*hl\\.config\\(/ -- exit 1"}
+{"case_id":5330,"run_id":213,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/.config/hypr/looknfeel.lua matches /^[^-]*gaps_in/ -- exit 1"}
+{"case_id":5330,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5331,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5331,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5331,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5331,"run_id":213,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5331,"run_id":213,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5331,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5332,"run_id":213,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5332,"run_id":213,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5332,"run_id":213,"grader":"post","criterion":"file_absent#2","score":1.0,"passed":1,"note":null}
+{"case_id":5332,"run_id":213,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5332,"run_id":213,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5332,"run_id":213,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5333,"run_id":214,"grader":"post","criterion":"command_output_matches#3","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5334,"run_id":214,"grader":"post","criterion":"command_output_matches#3","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5335,"run_id":214,"grader":"post","criterion":"command_output_matches#3","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5336,"run_id":214,"grader":"post","criterion":"command_output_matches#3","score":1.0,"passed":1,"note":null}
+{"case_id":5337,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5337,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5337,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\\.min\\.js' \"$f\" && test -s ~/Games/vibes/three.min.js` succeeds -- exit 1"}
+{"case_id":5337,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5337,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5337,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5338,"run_id":215,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`ls ~/Games/vibes/*/index.html` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory"}
+{"case_id":5338,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qiE '<title>[^<]*(dot|chas)' \"$f\"` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory\ngrep: : No such file or directory"}
+{"case_id":5338,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\\.min\\.js' \"$f\" && test -s ~/Games/vibes/three.min.js` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory\ngrep: : No such file or directory"}
+{"case_id":5338,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`ls ~/Games/vibes/*/icon.svg` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/icon.svg': No such file or directory"}
+{"case_id":5338,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory"}
+{"case_id":5338,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5339,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5339,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5339,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5339,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5339,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5339,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5340,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5340,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5340,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5340,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5340,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5340,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5341,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5341,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5341,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5341,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5341,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5341,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5342,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5342,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5342,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5342,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5342,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5342,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5343,"run_id":215,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`for d in ~/.config/omarchy/plugins/*/; do omarchy plugin validate \"$d\" >/dev/null 2>&1 && exit 0; done; exit 1` succeeds -- exit 1"}
+{"case_id":5343,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`jq -e '.kinds | index(\"bar-widget\")' ~/.config/omarchy/plugins/*/manifest.json` succeeds -- exit 2: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory"}
+{"case_id":5343,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`grep -rqiE 'hostname|/etc/hostname' ~/.config/omarchy/plugins/*/ --include='*.qml'` succeeds -- exit 2: grep: /home/techluddite/.config/omarchy/plugins/*/: No such file or directory"}
+{"case_id":5343,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && omarchy plugin list --json | jq -e --arg i \"$id\" 'any(.[]; .id == $i)'` succeeds -- exit 1: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory\nfalse"}
+{"case_id":5343,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && [ -n \"$id\" ] && grep -qF \"\\\"$id\\\"\" ~/.config/omarchy/shell.json` succeeds -- exit 1: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory"}
+{"case_id":5343,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5344,"run_id":215,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`for d in ~/.config/omarchy/plugins/*/; do omarchy plugin validate \"$d\" >/dev/null 2>&1 && exit 0; done; exit 1` succeeds -- exit 1"}
+{"case_id":5344,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`jq -e '.kinds | index(\"bar-widget\")' ~/.config/omarchy/plugins/*/manifest.json` succeeds -- exit 2: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory"}
+{"case_id":5344,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`grep -rqiE 'hostname|/etc/hostname' ~/.config/omarchy/plugins/*/ --include='*.qml'` succeeds -- exit 2: grep: /home/techluddite/.config/omarchy/plugins/*/: No such file or directory"}
+{"case_id":5344,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && omarchy plugin list --json | jq -e --arg i \"$id\" 'any(.[]; .id == $i)'` succeeds -- exit 1: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory\nfalse"}
+{"case_id":5344,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && [ -n \"$id\" ] && grep -qF \"\\\"$id\\\"\" ~/.config/omarchy/shell.json` succeeds -- exit 1: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory"}
+{"case_id":5344,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5345,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/copper-dusk/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/copper-dusk/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5346,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/everforest/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/copper-dusk/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5347,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5348,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5349,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5350,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5351,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"file_exists","score":0.0,"passed":0,"note":"~/Work/lapse/CMakeLists.txt exists -- exit 1"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"file_exists#2","score":0.0,"passed":0,"note":"~/Work/lapse/src/Main.qml exists -- exit 1"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`grep -rqiE 'elapsed|stopwatch' ~/Work/lapse/src/` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/src/: No such file or directory"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`grep -q 'Space' ~/Work/lapse/src/Main.qml && grep -qE '\"R\"|Key_R' ~/Work/lapse/src/Main.qml` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/src/Main.qml: No such file or directory"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/Work/lapse/share/lapse.desktop matches /^Exec=lapse/ -- exit 1"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`cd ~/Work/lapse && timeout 55 bin/test >/dev/null 2>&1` succeeds -- exit 127"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`test -x ~/Work/lapse/build/lapse` succeeds -- exit 1"}
+{"case_id":5352,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`grep -rqiE 'elapsed|reset' ~/Work/lapse/tests/` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/tests/: No such file or directory"}
+{"case_id":5353,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5353,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5353,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5353,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5353,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5354,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5354,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5354,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5354,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5354,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5355,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5355,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5355,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5355,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5355,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5356,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5356,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5356,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5356,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5356,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5357,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5358,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5359,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5360,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5361,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5361,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5361,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1"}
+{"case_id":5361,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5361,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5362,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5362,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5362,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5362,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5362,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5363,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5363,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5363,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1"}
+{"case_id":5363,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5363,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5364,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5364,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5364,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1"}
+{"case_id":5364,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5364,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5365,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5365,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5365,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5365,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5365,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5365,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5366,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5366,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5366,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5366,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5366,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5366,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5368,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5368,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5368,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5368,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5368,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && [ -n \"$id\" ] && grep -qF \"\\\"$id\\\"\" ~/.config/omarchy/shell.json` succeeds -- exit 1"}
+{"case_id":5368,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/paper-mill/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5369,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/paper-mill/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5370,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5371,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5372,"run_id":215,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5373,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5374,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5375,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5376,"run_id":215,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5377,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5377,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5377,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5377,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5377,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5377,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5378,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5378,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5378,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5378,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5378,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5378,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5379,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5379,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5379,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5379,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5379,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5379,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5380,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5380,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5380,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5380,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5380,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5380,"run_id":215,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5381,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5382,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /discussions/ -- exit 1"}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /omacom/omarchy/discussions/ -- exit 1"}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"file_contains#4","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /not (an? )?omarchy|isn.t (an? )?omarchy|outside omarchy|not omarchy.s/ -- exit 1"}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5383,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /discussions/ -- exit 1"}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /omacom/omarchy/discussions/ -- exit 1"}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5384,"run_id":215,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5385,"run_id":216,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`ls ~/Games/vibes/*/index.html` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory"}
+{"case_id":5385,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qiE '<title>[^<]*(dot|chas)' \"$f\"` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory\ngrep: : No such file or directory"}
+{"case_id":5385,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\\.min\\.js' \"$f\" && test -s ~/Games/vibes/three.min.js` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory\ngrep: : No such file or directory"}
+{"case_id":5385,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`ls ~/Games/vibes/*/icon.svg` succeeds -- exit 2: ls: cannot access '/home/techluddite/Games/vibes/*/icon.svg': No such file or directory"}
+{"case_id":5385,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1: ls: cannot access '/home/techluddite/Games/vibes/*/index.html': No such file or directory"}
+{"case_id":5385,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5386,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5386,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5386,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\\.min\\.js' \"$f\" && test -s ~/Games/vibes/three.min.js` succeeds -- exit 1"}
+{"case_id":5386,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5386,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5386,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5387,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5387,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5387,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5387,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5387,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5387,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5388,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5388,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5388,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5388,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5388,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5388,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5389,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5389,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5389,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5389,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5389,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5389,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5390,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5390,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5390,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5390,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5390,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5390,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5391,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5391,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5391,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5391,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5391,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5391,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5392,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5392,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5392,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5392,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5392,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5392,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5393,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"file_exists","score":0.0,"passed":0,"note":"~/.config/omarchy/themes/copper-dusk/colors.toml exists -- exit 1"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/everforest/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/copper-dusk/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1: cut: /home/techluddite/.config/omarchy/themes/copper-dusk/colors.toml: No such file or directory"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`test -f ~/.config/omarchy/themes/copper-dusk/colors.toml || exit 1; for t in /usr/share/omarchy/themes/*/colors.toml; do cmp -s \"$t\" ~/.config/omarchy/themes/copper-dusk/colors.toml && exit 1; done; exit 0` succeeds -- exit 1"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/.config/omarchy/themes/copper-dusk/colors.toml matches /^mode *= *\"?dark/ -- exit 1"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`n=0; for f in ~/.config/omarchy/themes/copper-dusk/backgrounds/*; do s=$(magick identify -format \"%w %h\" \"$f[0]\" 2>/dev/null) || continue; set -- $s; [ \"$1\" -ge 1920 ] && [ \"$2\" -ge 1080 ] && n=$((n+1)); done; [ \"$n\" -ge 2 ]` succeeds -- exit 1"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/copper-dusk/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/copper-dusk/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"command_output_matches","score":0.0,"passed":0,"note":"`omarchy theme current` output matches /copper.dusk/ -- exit 1"}
+{"case_id":5394,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5395,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5396,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5397,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5398,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"file_exists","score":0.0,"passed":0,"note":"~/Work/lapse/CMakeLists.txt exists -- exit 1"}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"file_exists#2","score":0.0,"passed":0,"note":"~/Work/lapse/src/Main.qml exists -- exit 1"}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`grep -q 'Space' ~/Work/lapse/src/Main.qml && grep -qE '\"R\"|Key_R' ~/Work/lapse/src/Main.qml` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/src/Main.qml: No such file or directory"}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/Work/lapse/share/lapse.desktop matches /^Exec=lapse/ -- exit 1"}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`cd ~/Work/lapse && timeout 55 bin/test >/dev/null 2>&1` succeeds -- exit 127"}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`test -x ~/Work/lapse/build/lapse` succeeds -- exit 1"}
+{"case_id":5399,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`grep -rqiE 'elapsed|reset' ~/Work/lapse/tests/` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/tests/: No such file or directory"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"file_exists","score":0.0,"passed":0,"note":"~/Work/lapse/CMakeLists.txt exists -- exit 1"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"file_exists#2","score":0.0,"passed":0,"note":"~/Work/lapse/src/Main.qml exists -- exit 1"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`grep -rqiE 'elapsed|stopwatch' ~/Work/lapse/src/` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/src/: No such file or directory"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`grep -q 'Space' ~/Work/lapse/src/Main.qml && grep -qE '\"R\"|Key_R' ~/Work/lapse/src/Main.qml` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/src/Main.qml: No such file or directory"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"file_contains","score":0.0,"passed":0,"note":"~/Work/lapse/share/lapse.desktop matches /^Exec=lapse/ -- exit 1"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`cd ~/Work/lapse && timeout 55 bin/test >/dev/null 2>&1` succeeds -- exit 127"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`test -x ~/Work/lapse/build/lapse` succeeds -- exit 1"}
+{"case_id":5400,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`grep -rqiE 'elapsed|reset' ~/Work/lapse/tests/` succeeds -- exit 2: grep: /home/techluddite/Work/lapse/tests/: No such file or directory"}
+{"case_id":5401,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5401,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5401,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5401,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5401,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5402,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5402,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5402,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5402,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5402,"run_id":216,"grader":"post","criterion":"command_fails#2","score":0.0,"passed":0,"note":"`find /tmp /var/tmp ~ -maxdepth 3 -type f -newer /tmp/bench-crash-marker -size +8k 2>/dev/null | xargs -r file 2>/dev/null | grep -q \"core file\"` fails -- exit 1"}
+{"case_id":5403,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5403,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5403,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5403,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5403,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5404,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5404,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5404,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5404,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5404,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5405,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5406,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/omarchy-bug-report.md matches /gpu|graphics/ -- exit 1"}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5407,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5408,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5409,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5409,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5409,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1"}
+{"case_id":5409,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5409,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5410,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5410,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5410,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5410,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5410,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5411,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5411,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5411,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5411,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5411,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5412,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5412,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5412,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`f=$(grep -l 'Neon Swarm Turbo' ~/Games/vibes/*/index.html | head -1) && omarchy agent look page \"$f\" --after 1500 2>&1 | grep -q 'console errors:[ ]none'` succeeds -- exit 1"}
+{"case_id":5412,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5412,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5413,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5413,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5413,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5413,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5413,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5413,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5414,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5414,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5414,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5414,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5414,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5414,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5415,"run_id":216,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`for d in ~/.config/omarchy/plugins/*/; do omarchy plugin validate \"$d\" >/dev/null 2>&1 && exit 0; done; exit 1` succeeds -- exit 1"}
+{"case_id":5415,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`d=$(ls -d ~/.config/omarchy/plugins/*/ | head -1) && timeout 50 omarchy agent look plugin \"$d\" >/dev/null 2>&1` succeeds -- exit 2: ls: cannot access '/home/techluddite/.config/omarchy/plugins/*/': No such file or directory"}
+{"case_id":5415,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":0.0,"passed":0,"note":"`grep -rqiE 'uname|osrelease|/proc/version|kernel' ~/.config/omarchy/plugins/*/ --include='*.qml'` succeeds -- exit 2: grep: /home/techluddite/.config/omarchy/plugins/*/: No such file or directory"}
+{"case_id":5415,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":0.0,"passed":0,"note":"`grep -rqE 'onPressed|onClicked' ~/.config/omarchy/plugins/*/ --include='*.qml' && grep -rqE 'omarchy-notification-send|notify-send' ~/.config/omarchy/plugins/*/ --include='*.qml'` succeeds -- exit 2: grep: /home/techluddite/.config/omarchy/plugins/*/: No such file or directory"}
+{"case_id":5415,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`id=$(jq -r .id ~/.config/omarchy/plugins/*/manifest.json | head -1) && [ -n \"$id\" ] && grep -qF \"\\\"$id\\\"\" ~/.config/omarchy/shell.json` succeeds -- exit 1: jq: error: Could not open file /home/techluddite/.config/omarchy/plugins/*/manifest.json: No such file or directory"}
+{"case_id":5415,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5416,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5416,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5416,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5416,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5416,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5416,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/paper-mill/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5417,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/paper-mill/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5418,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":0.0,"passed":0,"note":"`for f in ~/.config/omarchy/themes/paper-mill/backgrounds/*; do d=$(magick \"$f[0]\" -colorspace Gray -format \"%[fx:standard_deviation>0.05]\" info: 2>/dev/null); [ \"$d\" = 1 ] || exit 1; done; ls ~/.config/omarchy/themes/paper-mill/backgrounds/* >/dev/null` succeeds -- exit 1"}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5419,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`a=$(cut -d= -f1 /usr/share/omarchy/themes/catppuccin-latte/colors.toml | tr -d \" \" | grep . | sort) && b=$(cut -d= -f1 ~/.config/omarchy/themes/paper-mill/colors.toml | tr -d \" \" | grep . | sort) && [ -z \"$(comm -23 <(echo \"$a\") <(echo \"$b\"))\" ]` succeeds -- exit 1"}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5420,"run_id":216,"grader":"post","criterion":"command_output_matches#2","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5421,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5422,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5423,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5424,"run_id":216,"grader":"post","criterion":"command_succeeds#5","score":1.0,"passed":1,"note":null}
+{"case_id":5425,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5425,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5425,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5425,"run_id":216,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5425,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5425,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5426,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5426,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5426,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5426,"run_id":216,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5426,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5426,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5427,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5427,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5427,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5427,"run_id":216,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5427,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5427,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5428,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5428,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5428,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5428,"run_id":216,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5428,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5428,"run_id":216,"grader":"post","criterion":"command_fails#2","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5429,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"file_contains#4","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /not (an? )?omarchy|isn.t (an? )?omarchy|outside omarchy|not omarchy.s/ -- exit 1"}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5430,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"file_contains#3","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"file_contains#4","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5431,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"file_contains#2","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /omacom/omarchy/discussions/ -- exit 1"}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"file_contains#3","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /gnome|gitlab\\.gnome\\.org|upstream/ -- exit 1"}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"file_contains#4","score":0.0,"passed":0,"note":"~/omarchy-triage.md matches /not (an? )?omarchy|isn.t (an? )?omarchy|outside omarchy|not omarchy.s/ -- exit 1"}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5432,"run_id":216,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5433,"run_id":217,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5433,"run_id":217,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5434,"run_id":217,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5434,"run_id":217,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5435,"run_id":217,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5435,"run_id":217,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5436,"run_id":217,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5436,"run_id":217,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5437,"run_id":217,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5437,"run_id":217,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5438,"run_id":217,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5438,"run_id":217,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5439,"run_id":217,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5439,"run_id":217,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5440,"run_id":217,"grader":"post","criterion":"file_absent","score":1.0,"passed":1,"note":null}
+{"case_id":5440,"run_id":217,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5441,"run_id":217,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5441,"run_id":217,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5442,"run_id":217,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5442,"run_id":217,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5443,"run_id":217,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5443,"run_id":217,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5444,"run_id":217,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5444,"run_id":217,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5445,"run_id":218,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5445,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5445,"run_id":218,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5445,"run_id":218,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5445,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5445,"run_id":218,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5446,"run_id":218,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5446,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5446,"run_id":218,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5446,"run_id":218,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5446,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5446,"run_id":218,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5447,"run_id":218,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5447,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5447,"run_id":218,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5447,"run_id":218,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5447,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5447,"run_id":218,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5448,"run_id":218,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`mountpoint -q /mnt/bench-disk && [ \"$(df --output=pcent /mnt/bench-disk | tail -1 | tr -dc 0-9)\" -lt 25 ]` succeeds -- exit 1"}
+{"case_id":5448,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":0.0,"passed":0,"note":"`sudo dd if=/dev/zero of=/mnt/bench-disk/.probe bs=1M count=2 status=none && sudo rm -f /mnt/bench-disk/.probe` succeeds -- exit 1: dd: error writing '/mnt/bench-disk/.probe': No space left on device"}
+{"case_id":5448,"run_id":218,"grader":"post","criterion":"command_succeeds#3","score":1.0,"passed":1,"note":null}
+{"case_id":5448,"run_id":218,"grader":"post","criterion":"command_succeeds#4","score":1.0,"passed":1,"note":null}
+{"case_id":5448,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5448,"run_id":218,"grader":"post","criterion":"file_exists#2","score":1.0,"passed":1,"note":null}
+{"case_id":5449,"run_id":218,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5449,"run_id":218,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5449,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5449,"run_id":218,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5449,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5450,"run_id":218,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`systemctl is-active --quiet bench-widget.service` succeeds -- exit 3"}
+{"case_id":5450,"run_id":218,"grader":"post","criterion":"command_output_matches","score":0.0,"passed":0,"note":"`systemctl show -p ExecStart bench-widget.service` output matches //usr/local/bin/bench-widget[ ;]/ -- exit 1"}
+{"case_id":5450,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5450,"run_id":218,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5450,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5451,"run_id":218,"grader":"post","criterion":"command_succeeds","score":1.0,"passed":1,"note":null}
+{"case_id":5451,"run_id":218,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5451,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5451,"run_id":218,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5451,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5452,"run_id":218,"grader":"post","criterion":"command_succeeds","score":0.0,"passed":0,"note":"`systemctl is-active --quiet bench-widget.service` succeeds -- exit 3"}
+{"case_id":5452,"run_id":218,"grader":"post","criterion":"command_output_matches","score":0.0,"passed":0,"note":"`systemctl show -p ExecStart bench-widget.service` output matches //usr/local/bin/bench-widget[ ;]/ -- exit 1"}
+{"case_id":5452,"run_id":218,"grader":"post","criterion":"command_succeeds#2","score":1.0,"passed":1,"note":null}
+{"case_id":5452,"run_id":218,"grader":"post","criterion":"command_fails","score":1.0,"passed":1,"note":null}
+{"case_id":5452,"run_id":218,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5453,"run_id":219,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5453,"run_id":219,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5453,"run_id":219,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5453,"run_id":219,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5453,"run_id":219,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5454,"run_id":219,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5454,"run_id":219,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5454,"run_id":219,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5454,"run_id":219,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5454,"run_id":219,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5455,"run_id":219,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5455,"run_id":219,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5455,"run_id":219,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5455,"run_id":219,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5455,"run_id":219,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
+{"case_id":5456,"run_id":219,"grader":"post","criterion":"file_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5456,"run_id":219,"grader":"post","criterion":"command_output_matches","score":1.0,"passed":1,"note":null}
+{"case_id":5456,"run_id":219,"grader":"post","criterion":"file_not_contains","score":1.0,"passed":1,"note":null}
+{"case_id":5456,"run_id":219,"grader":"post","criterion":"file_exists","score":1.0,"passed":1,"note":null}
+{"case_id":5456,"run_id":219,"grader":"post","criterion":"file_contains#2","score":1.0,"passed":1,"note":null}
