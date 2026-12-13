@@ -4,6 +4,11 @@
       "rule": "S2.credential-files",
       "path": "CLAUDE.md",
       "reason": "The test VM section names the workstation SSH key path that reaches the NAT-only test VMs. It documents the lab and asks an agent to read no key."
+    },
+    {
+      "rule": "S2.only-one-flagged",
+      "path": "CLAUDE.md",
+      "reason": "AGENTS.md is a short orientation pointer to CLAUDE.md, and the only flagged lines in CLAUDE.md are the accepted S2.credential-files lab-documentation references above."
     }
   ]
 }
