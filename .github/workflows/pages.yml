@@ -28,6 +28,7 @@ on:
       # The "how this was built" cards now render these onto the site, so a change to any
       # of them changes a published page. Without these the site would silently serve a
       # stale copy of its own documentation.
+      - 'opinionated-omarchy/README.md'
       - 'research/README.md'
       - 'skillbench/README.md'
       - 'skillbench/MODELS.md'
@@ -84,7 +85,7 @@ jobs:
           grep -qrE '>(CORRECTED|UNAUDITED)<' docs/records/ || { echo "no corrected or unaudited provenance rendered"; exit 1; }
           # Every doc card must land on a real page. A missing one would render as a dead
           # link on the front page rather than failing the build.
-          for d in research-readme skillbench results models zen writeups journal; do
+          for d in skill research-readme skillbench results models zen writeups journal; do
             test -s "docs/$d.html" || { echo "missing doc page: $d.html"; exit 1; }
           done
           grep -q 'href="models.html"' docs/index.html || { echo "doc cards not linked"; exit 1; }

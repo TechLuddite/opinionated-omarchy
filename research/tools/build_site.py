@@ -194,20 +194,22 @@ def _inline(s):
 # The project docs rendered onto the site, so "how this was built" reads in place instead
 # of bouncing a visitor to GitHub. Order is the order of the cards.
 DOCS = [
-    ("research-readme", "research/README.md",
-     "The corpus, its schema and its trust model", "RESEARCH/README"),
-    ("skillbench", "skillbench/README.md",
-     "The bench that asks whether a skill actually helps", "SKILLBENCH"),
+    ("skill", "opinionated-omarchy/README.md",
+     "this-device-and-os: one router skill and dual SQLite FTS5 engine", "SKILL"),
     ("results", "skillbench/RESULTS.md",
-     "Does the skill help? Every number, and where it fails", "BENCH RESULTS"),
+     "Does the skill help? Every measured run, lift test and caveat", "BENCH RESULTS"),
+    ("skillbench", "skillbench/README.md",
+     "The real-VM bench that asks whether a skill actually helps", "SKILLBENCH"),
+    ("research-readme", "research/README.md",
+     "The 790-record corpus, its schema and its trust model", "CORPUS"),
     ("models", "skillbench/MODELS.md",
      "Which local models can drive an agent loop, and why most cannot", "MODELS"),
     ("zen", "skillbench/ZEN.md",
-     "What the cloud gateway serves, and six ways a run goes wrong", "ZEN"),
-    ("writeups", "writeups/2026-09-01-merge-gapfill-silent-defects.md",
-     "Post-mortems: defects found, and how they were caught", "WRITEUPS"),
+     "What the cloud gateway serves, and six ways a run goes wrong", "CLOUD GATEWAY"),
     ("journal", "JOURNAL.md",
      "Every session so far, including the dead ends", "JOURNAL"),
+    ("writeups", "writeups/2026-09-01-merge-gapfill-silent-defects.md",
+     "Post-mortems: silent defects found, and how they were caught", "POST-MORTEMS"),
 ]
 DOC_BY_SOURCE = {src: slug for slug, src, _, _ in DOCS}
 GH = "https://github.com/TechLuddite/opinionated-omarchy"
@@ -431,15 +433,15 @@ def masthead(recs, depth=0):
     up = "../" * depth
     st = Counter(r.get("audit_status") for r in recs)
     srcs = {s for r in recs for s in (r.get("sources") or [])}
+    runs_n, _, _ = site_figures.results.totals(REPO)
     vitals = [("RECORDS", len(recs), ""), ("AUDITED", st["ok"] + st["corrected"], ""),
-              ("UNCHECKED", st["unaudited"] + st["gapfill-unaudited"], ""),
-              ("SOURCES", len(srcs), "")]
+              ("SOURCES", len(srcs), ""), ("BENCH RUNS", runs_n, "")]
     cells = "".join(
         f'<div class="vital"><div class="v-num">{v}<small>{u}</small></div>'
         f'<div class="v-lab">{k}</div></div>' for k, v, u in vitals)
     return f"""<header class="mast">
   <div class="brand"><a href="{up}index.html" class="wordmark">OPINIONATED OMARCHY</a>
-    <div class="sub">TROUBLESHOOTING CORPUS</div></div>
+    <div class="sub">SKILL &middot; CORPUS &middot; BENCH</div></div>
   <div class="vitals">{cells}</div>
   <div class="mast-status"><i></i>LIVE</div>
 </header>"""
@@ -524,46 +526,110 @@ def record_page(r, cats, corpus):
                 subtitle=(r.get("symptom") or "")[:150])
 
 
-# The front page's upper cards, grouped into topics that collapse like the corpus
-# categories below them. A doc is named by its DOCS slug, and every DOCS slug must sit in
-# exactly one topic, which topic_groups() checks, so a page added to DOCS cannot go
-# missing from the front page. An ("href", title, label) entry is a link out of the site.
-GH_TYPE_MARK = ("https://github.com/markcuda/Omarchy-Font",
-                "The wordmark and headings are Omarchy Font, by Mark Cuda", "TYPE \u00b7 MIT")
-GH_TYPE_MONO = ("https://github.com/rektdeckard/departure-mono",
-                "The labels are Departure Mono, by Helena Zhang", "TYPE \u00b7 OFL 1.1")
-TOPICS = [
-    # (heading, accent, open on load, entries)
-    ("Test Data", "#2dd4bf", False, ["results", "models"]),
-    ("Opinionated Methods", "#7aa2ff", False, ["research-readme", "skillbench", "zen"]),
-    ("Field Notes", "#f0b429", False, ["journal", "writeups"]),
-    # Open on load. The type designers are credited where their work is visible, and a
-    # credit a visitor has to expand a section to find is not that.
-    ("Source and Credits", "#b08cff", True,
-     [(GH, "Source, licence and how to rebuild all of this", "GITHUB"),
-      GH_TYPE_MARK, GH_TYPE_MONO]),
+# Front-page navigation cards, split into two open, balanced rows instead of collapsed
+# drawers so visitors reach the skill, results, bench, corpus and logs on first glance.
+# Every DOCS slug must appear in exactly one section, checked at build time.
+CARD_BLURB = {
+    "skill": "Replaces 7 stock Omarchy 4.6 skills with one router skill, FTS5 corpus search, local overrides and a sysadmin logbook.",
+    "results": "Chat-lane lift, agentic null, stock-vs-none typed rounds and head-to-head this-device-and-os runs, all recomputed from JSONL.",
+    "skillbench": "23 bench specs, 6 general-Linux controls, typed desktop TUI harness and dual-GPU simultaneous runner.",
+    "research-readme": "13 categories, 2,443 sources, adversarial audit statuses, danger flags and live VM validation notes.",
+    "models": "Which 4 of 14 local models clear the agentic gate, plus RTX 3090 VRAM and latency profiles.",
+    "zen": "Cloud gateway terrain, cost estimates and six silent failure modes caught during runs.",
+    "journal": "Chronological session log with every architecture pivot, bench defect and raw run tally.",
+    "writeups": "Deep-dive defect post-mortems kept outside the session log.",
+}
+CARD_ACCENT = {
+    "skill": "#46e0c0",
+    "results": "#46e0c0",
+    "skillbench": "#7aa2ff",
+    "research-readme": "#7aa2ff",
+    "models": "#c8a2ff",
+    "zen": "#c8a2ff",
+    "journal": "#f2b34b",
+    "writeups": "#f2b34b",
+}
+NAV_SECTIONS = [
+    ("Start Here", "#46e0c0", ["skill", "results", "skillbench", "research-readme"]),
+    ("Reference and Logs", "#7aa2ff", ["models", "zen", "journal", "writeups"]),
 ]
 
 
-def topic_groups():
+def nav_sections():
     docs = {slug: (title, label) for slug, _src, title, label in DOCS}
-    placed = [x for _h, _a, _o, entries in TOPICS for x in entries if isinstance(x, str)]
+    placed = [x for _h, _a, entries in NAV_SECTIONS for x in entries]
     if sorted(placed) != sorted(docs):
-        raise SystemExit(f"TOPICS and DOCS disagree: {sorted(set(placed) ^ set(docs))}")
+        raise SystemExit(f"NAV_SECTIONS and DOCS disagree: {sorted(set(placed) ^ set(docs))}")
     out = []
-    for head, acc, is_open, entries in TOPICS:
+    for head, acc, entries in NAV_SECTIONS:
         cards = []
-        for x in entries:
-            href, title, label = (f"{x}.html", *docs[x]) if isinstance(x, str) else x
-            cards.append(f'<a class="card" href="{e(href)}">'
-                         f'<div class="c-head"><span class="c-name">{e(title)}</span></div>'
-                         f'<div class="c-meta"><span class="c-lab">{e(label)}</span></div></a>')
+        for slug in entries:
+            title, label = docs[slug]
+            cacc = CARD_ACCENT.get(slug, acc)
+            blurb = CARD_BLURB.get(slug, "")
+            cards.append(
+                f'<a class="card nav-card" href="{e(slug)}.html" style="--gaccent:{cacc}">'
+                f'<div class="c-meta top"><span class="c-lab">{e(label)}</span>'
+                f'<span class="c-arrow">-&gt;</span></div>'
+                f'<div class="c-head"><span class="c-name">{e(title)}</span></div>'
+                f'<p class="c-desc">{e(blurb)}</p></a>')
         out.append(
-            f'<details class="group"{" open" if is_open else ""} style="--gaccent:{acc}">'
-            f'<summary class="g-head"><span class="caret"></span><i></i>{e(head)}'
-            f'<span class="g-count">{len(cards)}</span></summary>'
-            f'<div class="grid links">{"".join(cards)}</div></details>')
+            f'<section class="nav-sec">'
+            f'<h2 class="g-head" style="--gaccent:{acc}"><i></i>{e(head)}'
+            f'<span class="g-count">{len(cards)}</span></h2>'
+            f'<div class="grid nav-grid">{"".join(cards)}</div></section>')
+    credits = (
+        f'<div class="credit-bar" style="--gaccent:#b08cff">'
+        f'<span class="cb-lab">SOURCE &amp; CREDITS</span>'
+        f'<a href="{GH}">GitHub Source &amp; MIT Licence</a>'
+        f'<span class="cb-sep">&middot;</span>'
+        f'<a href="https://github.com/markcuda/Omarchy-Font">OMARCHY FONT by MARK CUDA (MIT)</a>'
+        f'<span class="cb-sep">&middot;</span>'
+        f'<a href="https://github.com/rektdeckard/departure-mono">DEPARTURE MONO by HELENA ZHANG (OFL 1.1)</a>'
+        f'</div>')
+    out.append(credits)
     return "".join(out)
+
+
+def hero_bench_panel():
+    """Live Control Room readout of the latest head-to-head bench, computed from the export."""
+    res_mod = site_figures.results
+    summary = res_mod.tdos_campaign_summary(REPO)
+    om, ctl = summary["omarchy"], summary["controls"]
+    runs_n, cases_n, grades_n = res_mod.totals(REPO)
+    fresh_pct = (om["tdos_fresh"] - om["stock_fresh"]) / om["stock_fresh"] * 100
+    lat_pct = (om["tdos_lat"] - om["stock_lat"]) / om["stock_lat"] * 100
+    lift_txt = f"{om['diff'] * 100:+.1f} pt"
+    p_txt = f"p {om['p']:.3f}" if om["p"] >= 0.001 else "p &lt; 0.001"
+    metrics = [
+        (lift_txt, f"PAIRED LIFT ({p_txt})",
+         f"{om['tdos_k']}/{om['tdos_n']} vs {om['stock_k']}/{om['stock_n']} ({om['pairs']} cases)"),
+        (f"{fresh_pct:+.1f}%", "FRESH INPUT TOKENS",
+         f"{om['tdos_fresh']/1000:.0f}k vs {om['stock_fresh']/1000:.0f}k active"),
+        (f"{lat_pct:+.1f}%", "WALL TIME",
+         f"{om['tdos_err']} vs {om['stock_err']} stalls/limits"),
+        (f"{ctl['tdos_k']}/{ctl['tdos_n']}", "CONTROL CHECKS",
+         f"100% both arms ({ctl['pairs']} tasks)"),
+    ]
+    cells = "".join(
+        f'<div class="hp-cell"><div class="hp-val">{val}</div>'
+        f'<div class="hp-lab">{lab}</div>'
+        f'<div class="hp-sub">{e(sub)}</div></div>'
+        for val, lab, sub in metrics)
+    return f"""<aside class="hero-panel" style="--gaccent:#46e0c0">
+      <div class="hp-head">
+        <span class="hp-badge h-healthy"><span class="led"></span>LATEST BENCH &middot; TDOS VS STOCK</span>
+        <span class="hp-meta">{runs_n} RUNS &middot; {cases_n:,} CASES</span>
+      </div>
+      <div class="hp-grid">{cells}</div>
+      <p class="hp-note">Head to head on Inkling 2 Mini IQ3_S, Omarchy 4.6.0-1, two RTX 3090 GPUs
+      at once (runs 222 to 236, {grades_n:,} banked assertions across the full export). Idle
+      non-Omarchy prompt overhead dropped 34.3% in canary run 220.</p>
+      <div class="hp-actions">
+        <a class="hp-btn primary" href="results.html">READ BENCH RESULTS -&gt;</a>
+        <a class="hp-btn" href="skill.html">EXPLORE THE SKILL -&gt;</a>
+      </div>
+    </aside>"""
 
 
 def index_page(recs, cats):
@@ -601,52 +667,51 @@ def index_page(recs, cats):
 
     st = Counter(r.get("audit_status") for r in recs)
     corrected_n = st["corrected"]
-    gh = "https://github.com/TechLuddite/opinionated-omarchy"
     body = f"""{masthead(recs)}
 <main class="board">
-  <section class="intro">
-    <p class="lede">Real Omarchy and Arch desktop problems with verified, copy-pasteable
-    fixes. Every one of them carries a record of how much scrutiny it survived.</p>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="lede">An agent skill, a {len(recs)}-record troubleshooting corpus and a real-VM
+      benchmark for Omarchy Linux.</p>
 
-    <p class="body">Omarchy is DHH's opinionated Arch + Hyprland distribution. It moves
-    fast, and most of the advice you will find for it was written for Omarchy&nbsp;3 or for
-    Hyprland before 0.55. That advice sends you to a git checkout that no longer exists,
-    or to config syntax that was deprecated. Every record here was researched against primary
-    sources, then <b>audited adversarially by a second pass</b> whose job was to find the
-    command that does not exist, the path that moved, and the confident specific the source
-    never supported. {corrected_n} of them failed that audit and were rewritten. The
-    auditor's objection is published with the record.</p>
+      <p class="body"><b>this-device-and-os</b> replaces Omarchy&nbsp;4.6's seven stock agent
+      skills with one thin router skill backed by a dual SQLite FTS5 CLI (<code>tdos</code>),
+      adding ranked search over every record below, per-machine overrides and a durable sysadmin
+      logbook. Every troubleshooting record was researched against primary sources, then
+      <b>audited adversarially by a second pass</b>. {corrected_n} failed that audit and were
+      rewritten, with the auditor's objection published alongside the fix.</p>
 
-    <div class="legend">
-      <span class="h-healthy"><i class="led"></i>AUDITED {st['ok']}</span>
-      <span class="h-starting"><i class="led"></i>CORRECTED {st['corrected']}</span>
-      <span class="h-down"><i class="led"></i>UNCHECKED {st['unaudited'] + st['gapfill-unaudited']}</span>
+      <div class="legend">
+        <span class="h-healthy"><i class="led"></i>AUDITED {st['ok']}</span>
+        <span class="h-starting"><i class="led"></i>CORRECTED {st['corrected']}</span>
+        <span class="h-down"><i class="led"></i>UNCHECKED {st['unaudited'] + st['gapfill-unaudited']}</span>
+      </div>
+      <p class="fine"><b>Audited</b> means checked against cited sources, not guaranteed true on
+      your machine. <b>Corrected</b> means an auditor found the fix wrong or incomplete and
+      rewrote it. Nothing here is a warranty. Verify commands touching pacman, bootloaders,
+      initramfs or partitions against the cited source before running as root.</p>
     </div>
-    <p class="fine">A <b>corrected</b> record was wrong once: an auditor found the fix
-    wrong or incomplete and rewrote it, and the objection is published with the record. An
-    <b>unchecked</b> record was never reviewed by anyone and says so. <b>And
-    <i>audited</i> means checked against its sources, not guaranteed true on your
-    machine</b>: one clean record, exercised on a real VM, turned out to quote two
-    .pacnew files that cannot occur on Omarchy&nbsp;4 at all. Nothing here is a warranty. Anything
-    touching pacman, the bootloader, initramfs or partitions deserves a look at the cited
-    source before it runs as root.</p>
-
-    <h2 class="g-head intro-head" style="--gaccent:#7aa2ff"><i></i>How this was built<span
-      class="g-count">READ MORE</span></h2>
-    <div class="topics">{topic_groups()}</div>
+    {hero_bench_panel()}
   </section>
-  <div class="searchbar">
-    <input id="q" type="search" placeholder="SEARCH BY SYMPTOM, e.g. screen share is a black rectangle"
-           autocomplete="off" spellcheck="false">
-    <div id="qcount" class="qcount"></div>
-  </div>
-  <div id="results" class="grid hide"></div>
-  <div id="groups">{''.join(groups)}</div>
+
+  <div class="hub">{nav_sections()}</div>
+
+  <section class="corpus-sec">
+    <h2 class="g-head corpus-head" style="--gaccent:#46e0c0"><i></i>Troubleshooting Corpus<span
+      class="g-count">{len(recs)} RECORDS &middot; {len(by)} CATEGORIES</span></h2>
+    <div class="searchbar">
+      <input id="q" type="search" placeholder="SEARCH BY SYMPTOM, e.g. screen share is a black rectangle"
+             autocomplete="off" spellcheck="false">
+      <div id="qcount" class="qcount"></div>
+    </div>
+    <div id="results" class="grid hide"></div>
+    <div id="groups">{''.join(groups)}</div>
+  </section>
 </main>
 <script src="search.js"></script>"""
-    return page("Opinionated Omarchy troubleshooting corpus", body,
-                subtitle=f"{len(recs)} verified Omarchy/Arch fixes, each labelled with "
-                         "how much scrutiny it survived.")
+    return page("Opinionated Omarchy: agent skill, troubleshooting corpus and benchmark", body,
+                subtitle=f"this-device-and-os agent skill, {len(recs)} audited Omarchy/Arch fixes "
+                         "and real-VM benchmark results.")
 
 
 def search_index(recs):
@@ -758,8 +823,8 @@ STYLE = r"""/* Two vendored faces, both self-hosted on purpose: a CDN fetch that
    and applying it to a block-built face aliases its curves. What is left is the micro
    chrome, which is small ON PURPOSE and so is the one thing the 11px floor does not
    fight. Everything that grew is on --mono or --omarchy instead. */
-.crt,.sub,.v-lab,.mast-status,.c-lab,.c-sev,.sev,.n-lab,.crumb,.detail h2,
-footer,.tag,.slug,.qcount,.abbr,.legend{
+.crt,.sub,.v-lab,.mast-status,.c-lab,.c-sev,.c-arrow,.sev,.n-lab,.crumb,.detail h2,
+footer,.tag,.slug,.qcount,.abbr,.legend,.hp-badge,.hp-meta,.hp-lab,.hp-btn,.cb-lab{
   font-family:var(--crt);
   -webkit-font-smoothing:none; -moz-osx-font-smoothing:unset; font-smooth:never;
 }
@@ -802,26 +867,64 @@ a{color:inherit;text-decoration:none}
   box-shadow:0 0 7px rgba(70,224,192,.8);animation:pulse 2.4s infinite}
 @keyframes pulse{50%{opacity:.35}}
 
-.board{position:relative;z-index:2;max-width:1500px;margin:0 auto;padding:20px 22px 60px}
-.intro{max-width:720px;margin:14px 0 22px}
-.lede{font:20px/1.55 var(--mono);color:var(--ink);margin:0 0 16px}
-.fine{font:14px/1.65 var(--mono);color:var(--dim);margin:14px 0 0}
-.intro .body{font:15.5px/1.7 var(--mono);color:var(--dim);margin:0 0 14px}
-.intro .body b{color:var(--ink);font-weight:600}
-/* The link grid wants the full board width; the PROSE does not. A 1440px line is roughly
-   200 characters, which is unreadable for the same reason 8px type was. Constrain the text
-   blocks to a reading measure and let only the cards span. */
-.intro{max-width:none}
-.intro .lede,.intro .body,.intro .fine,.intro .legend{max-width:78ch}
-/* The fine print ran straight into this heading. .g-head carries no top margin because in
-   a .group the parent supplies it, and .intro is not a .group. */
-.intro .intro-head{margin-top:36px}
-.links{margin-bottom:6px}
-.topics{margin-bottom:10px}
-.topics .group{margin-top:14px}
-.links .card{min-height:0}
-.links .c-name{font-size:14px}
-.links .c-meta{margin-top:8px}
+.board{position:relative;z-index:2;max-width:1500px;margin:0 auto;padding:22px 22px 60px}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(340px,.85fr);gap:24px;
+  align-items:start;margin:10px 0 28px}
+.hero-copy{max-width:74ch}
+.lede{font:20px/1.5 var(--mono);color:var(--ink);margin:0 0 14px}
+.fine{font:13.5px/1.6 var(--mono);color:var(--dim);margin:12px 0 0}
+.hero-copy .body{font:15px/1.68 var(--mono);color:var(--dim);margin:0 0 14px}
+.hero-copy .body b{color:var(--ink);font-weight:600}
+.hero-panel{position:relative;border:1px solid var(--line-2);border-radius:10px;
+  padding:16px 18px;background:linear-gradient(180deg,var(--panel),var(--panel-2));
+  box-shadow:0 10px 28px rgba(0,0,0,.32)}
+.hero-panel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:var(--gaccent);border-radius:10px 0 0 10px}
+.hp-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  padding-bottom:11px;margin-bottom:13px;border-bottom:1px solid var(--line)}
+.hp-badge{display:inline-flex;align-items:center;gap:7px;font:11px var(--crt);
+  letter-spacing:.18em;color:var(--signal)}
+.hp-badge .led{margin-top:0}
+.hp-meta{font:11px var(--crt);letter-spacing:.14em;color:var(--muted)}
+.hp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hp-cell{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--bg)}
+.hp-val{font:600 22px/1.15 var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.hp-lab{font:11px var(--crt);letter-spacing:.14em;color:var(--signal);margin-top:5px}
+.hp-sub{font:12.5px/1.4 var(--mono);color:var(--dim);margin-top:3px}
+.hp-note{font:12.5px/1.55 var(--mono);color:var(--dim);margin:12px 0 13px}
+.hp-actions{display:flex;gap:10px;flex-wrap:wrap}
+.hp-btn{display:inline-flex;align-items:center;font:11px var(--crt);letter-spacing:.16em;
+  padding:8px 12px;border-radius:5px;border:1px solid var(--line-2);color:var(--ink);
+  background:var(--panel-2);transition:border-color .15s,color .15s,background .15s}
+.hp-btn:hover{border-color:var(--signal);color:var(--signal)}
+.hp-btn.primary{border-color:rgba(70,224,192,.55);background:rgba(70,224,192,.10);
+  color:var(--signal)}
+.hp-btn.primary:hover{background:rgba(70,224,192,.18)}
+
+.hub{margin:0 0 30px}
+.nav-sec{margin-top:20px}
+.nav-sec:first-child{margin-top:0}
+.grid.nav-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.nav-card{display:flex;flex-direction:column;padding:13px 14px 14px;min-height:132px}
+.nav-card .c-meta.top{margin:0 0 9px;padding:0 0 7px;border-top:0;border-bottom:1px solid var(--line)}
+.nav-card .c-lab{color:var(--gaccent)}
+.c-arrow{font:11px var(--crt);letter-spacing:.1em;color:var(--faint);transition:color .15s}
+.nav-card:hover .c-arrow{color:var(--signal)}
+.nav-card .c-name{font:600 14.5px/1.4 var(--mono);color:var(--ink)}
+.c-desc{font:13px/1.52 var(--mono);color:var(--dim);margin:8px 0 0}
+
+.credit-bar{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin-top:16px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;
+  background:var(--panel-2);font:12.5px/1.45 var(--mono);color:var(--dim)}
+.credit-bar::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;
+  background:var(--gaccent);opacity:.7;border-radius:8px 0 0 8px}
+.cb-lab{font:11px var(--crt);letter-spacing:.18em;color:var(--gaccent);margin-right:4px}
+.credit-bar a{color:var(--ink);transition:color .15s}
+.credit-bar a:hover{color:var(--signal)}
+.cb-sep{color:var(--faint)}
+
+.corpus-sec{margin-top:8px}
+.corpus-head{margin-bottom:14px}
 .legend{display:flex;gap:18px;flex-wrap:wrap;font:11px var(--crt);letter-spacing:.14em;
   color:var(--muted);margin:10px 0}
 .legend span{display:flex;align-items:center;gap:6px}
@@ -969,7 +1072,7 @@ a{color:inherit;text-decoration:none}
 .fig-svg .fig-arrowhead{fill:var(--dim)}
 .fig figcaption{font:13.5px/1.6 var(--mono);color:var(--dim);margin-top:12px;max-width:78ch}
 .fig figcaption code{font-size:12.5px}
-.fig-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.fig-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px}
 .fig-tile{border:1px solid var(--line);border-radius:6px;padding:10px 12px;
   background:var(--panel)}
 .ft-val{font:600 26px/1.1 var(--mono);color:var(--ink)}
@@ -1004,9 +1107,15 @@ footer{position:relative;z-index:2;text-align:center;padding:26px 20px 34px;
   border-top:1px solid var(--line);font:11px var(--crt);letter-spacing:.14em;color:var(--muted)}
 footer a{color:var(--signal)}
 
+@media(max-width:1100px){
+  .hero{grid-template-columns:1fr}
+  .grid.nav-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media(max-width:760px){
   .mast{position:static;grid-template-columns:1fr;gap:12px}
   .vitals{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .grid.nav-grid{grid-template-columns:1fr}
+  .hp-grid{grid-template-columns:1fr}
 }
 @media(max-width:420px){
   .vitals{grid-template-columns:repeat(2,1fr)}

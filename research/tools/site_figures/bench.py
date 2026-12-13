@@ -555,16 +555,21 @@ def fig_typed_cases(ctx):
     if stray:
         raise ValueError(f"typed runs name benches that are not in skillbench/benches/: {stray}")
     order = sorted(per, key=lambda b: (-sum(per[b].values()), b))
-    groups = [(b, [per[b].get("none", 0), per[b].get("stock", 0)]) for b in order]
+    groups = [(b, [per[b].get("none", 0), per[b].get("stock", 0),
+                   per[b].get("skill:this-device-and-os", 0)]) for b in order]
     top = max(v for _, vs in groups for v in vs)
-    chart = svg.paired_bars(ctx.name, groups, [("none", svg.BARE), ("stock", svg.SKILL)],
-                            "Typed cases per bench, by variant", max_value=top)
-    other = sum(n for b in per.values() for v, n in b.items() if v not in ("none", "stock"))
-    other_names = sorted({v for b in per.values() for v in b if v not in ("none", "stock")})
+    chart = svg.paired_bars(
+        ctx.name, groups,
+        [("none", svg.BARE), ("stock", svg.SKILL), ("tdos", svg.CONTROL)],
+        "Typed cases per bench, by variant", max_value=top)
+    other = sum(n for b in per.values() for v, n in b.items()
+                if v not in ("none", "stock", "skill:this-device-and-os"))
+    other_names = sorted({v for b in per.values() for v in b
+                          if v not in ("none", "stock", "skill:this-device-and-os")})
     lo, hi = min(runs), max(runs)
     cap = (f"Counted at build time from the {len(runs)} typed runs in `skillbench/results/`, "
-           f"runs {lo} to {hi}, {len(cases):,} cases in all. Aborted and void runs stay in the "
-           "export and are counted. Canary runs are not exported.")
+           f"runs {lo} to {hi}, {len(cases):,} cases in all. `tdos` is `skill:this-device-and-os`. "
+           "Aborted and void runs stay in the export and are counted. Canary runs are not exported.")
     if other:
         cap += (f" A further {other} cases ran the {_list(f'`{v}`' for v in other_names)} "
                 "variant in the first typed runs, before the `stock` variant existed, and are "
