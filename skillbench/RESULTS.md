@@ -5,34 +5,45 @@ recomputed from a clean clone with no database and no container. `lift_test.py` 
 that export whenever the database is absent, and `--export` forces it:
 
 ```sh
-python3 skillbench/tools/lift_test.py 28 31 --export     # the agentic null
-python3 skillbench/tools/lift_test.py 34 --export        # a chat-lane result, split by task group
-python3 skillbench/tools/lift_test.py 195 197 --export   # typed lane, stock against none, round 3 Inkling
-python3 skillbench/tools/lift_test.py 216 218 --export   # typed lane, round 4, both models and per model
+python3 skillbench/tools/lift_test.py 28 31 --export                    # agentic null
+python3 skillbench/tools/lift_test.py 34 --export                       # chat lift, by group
+python3 skillbench/tools/lift_test.py 195 197 --export                  # typed stock vs none, r3
+python3 skillbench/tools/lift_test.py 216 218 --export                  # typed round 4, both models
+python3 skillbench/tools/lift_test.py 234 235 --baseline=stock --export # tdos vs stock, iter 3
 ```
 
-**190 runs, 5,396 cases, 22,383 graded assertions** as of 2026-12-06.
+**206 runs, 5,536 cases, 23,225 graded assertions** as of 2026-12-12.
 
 The chat-lane and n=31 agentic findings on this page rest on runs 1 to 46. The export also holds
-runs 47 to 219, which are mostly the typed lane: a real harness on a test VM with the prompt typed
-in as keystrokes. The typed lane is a separate series from every run before it and has its own
-section below, which draws only the runs counted in four rounds from 2026-12-03 to 2026-12-06. It
-measures the skills Omarchy 4.6 installs itself, so it does not change the findings about this
-repository's `omarchy` skill. Runs that were stopped, lost or voided stay in the export on
-purpose, and the section names the ones it leaves out.
+runs 47 to 236, which are the typed lane: a real harness on a test VM with the prompt typed in
+as keystrokes. Two separate typed series live below. Rounds 1 to 4 (2026-12-03 to 2026-12-06,
+runs 136 to 219) measure Omarchy 4.6's seven `stock` skills against `none`. Iterations 1 to 3
+(2026-12-12, runs 222 to 236) measure this repository's `this-device-and-os` skill head to head
+against Omarchy 4.6's seven `stock` skills on the same model running on two RTX 3090 GPUs at
+once. Runs that were stopped, lost or voided stay in the export on purpose, and each section
+names the ones it leaves out.
 
 <!-- figure: results-totals -->
 
 ## The short answer
 
-The Omarchy skill produces a large, replicated, Omarchy-specific improvement when a model is
-**asked what to do**, and no improvement at all when an agent is **left to do it**. Those are
-two different questions and the bench keeps them apart on purpose.
+Three separate questions are measured on this page, and the bench keeps them apart on purpose:
 
-On the typed lane a different skill set was measured: the seven skills Omarchy 4.6 installs.
-They raised the share of machine checks passed on the bench written for them in every counted
-round, on five model builds, and no difference on the two control benches reached p < 0.05. Most
-of those cells are one repeat, so the direction is consistent and the size is not established.
+1. **Upstream `omarchy/SKILL.md` (runs 1 to 46):** produces a large, replicated, Omarchy-specific
+   improvement when a model is **asked what to do** (+22.6 to +28.8 pt across four cloud models,
+   controls flat), and no improvement at all when an agent is **left to do it** (+0.2 pt DiD at
+   n=31, p = 0.98).
+2. **Omarchy 4.6's seven `stock` skills against `none` (typed rounds 1 to 4, runs 136 to 219):**
+   raised machine-state checks on `omarchy-agentic-stock-skills` in all 10 counted series across
+   five model builds, with no control difference reaching p < 0.05.
+3. **This repository's `this-device-and-os` skill against Omarchy 4.6's seven `stock` skills
+   (typed iterations 1 to 3, runs 222 to 236):** collapsed seven stock skills plus the 790-record
+   troubleshooting corpus and local device overrides into one router skill backed by a dual SQLite
+   FTS5 CLI (`tdos`). Across 60 paired Omarchy tasks on `inkling-2-mini-iq3s-131k-low@pi`, it beat
+   `stock` on machine-state checks (**+4.21 pt**, 369/379 vs 355/379, p = 0.043), used **13.8%
+   fewer fresh input tokens**, finished **21.8% faster** with fewer stalls (2 vs 5), cut idle
+   non-Omarchy prompt overhead by **34.3%**, and tied `stock` at 17/17 (100%) on the two
+   general-Linux controls.
 
 ## Chat lane: a real effect, replicated on four models
 
@@ -244,6 +255,97 @@ statistic the export records for these cases, per model, round and arm.
 - **No cost of the skills in time or tokens.** The medians move in both directions between the
   arms from one series to the next, and cases the runner cut short shorten both.
 
+## This repository's skill (`this-device-and-os`) against Omarchy's stock skills
+
+On 2026-12-12, [this-device-and-os](../opinionated-omarchy/README.md) was tested head to head
+against Omarchy 4.6's seven `stock` skills on the typed lane. Both arms ran the exact same model
+(`inkling-2-mini-iq3s-131k-low@pi`) at the same time (`params.together: true`) on two RTX 3090
+GPUs: `test3` ran `stock` against a rented RunPod RTX 3090 over an SSH tunnel, and `test4` ran
+`skill:this-device-and-os` against the workstation's local RTX 3090, both on Omarchy `4.6.0-1`
+and `pi 1.8.0` with identical llama.cpp settings and 131k context.
+
+<!-- figure: results-tdos-summary -->
+
+**Three iterations and four new agentic benches.** Alongside the existing Omarchy and control
+benches, four new typed agentic benches were written and seed-verified (3/3 cycles each) to test
+corpus retrieval, live game checks, hard Omarchy 4 failure modes, and operational workflows:
+`omarchy-agentic-tdos` (4 tasks, 19 checks), `omarchy-agentic-games` (2 tasks, 23 checks, with
+live `omarchy agent look page` input and frame-diff checks), `omarchy-agentic-hard` (5 tasks,
+31 checks), and `omarchy-agentic-ops` (5 tasks, 31 checks).
+
+| iter | skill and runner build | runs counted | Omarchy pairs | stock checks | `tdos` checks | fresh token delta | wall time delta |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | `tdos` v1 (6 Omarchy + 2 control benches) | 222 to 229 | 24 (+ 5 ctrl) | 142/152 (93.4%) | 149/152 (98.0%) | -11.2% | -2.1% |
+| 2 | `tdos` v2 (tighter invariants, no-foreground-GUI rule) | 230 to 232 | 11 | 68/73 (93.2%) | 70/73 (95.9%) | -17.3% | -50.2% |
+| 3 | `tdos` v2 + `SHOW_STOCK` before `post:` fix | 233 to 236 | 25* | 145/154 (94.2%) | 150/154 (97.4%) | -15.8% | -24.5% |
+| **All** | **Pooled Omarchy (13 runs)** | **222 to 226, 229 to 236** | **60** | **355/379 (93.7%)** | **369/379 (97.4%)** | **-13.8%** | **-21.8%** |
+| Ctrl | General-Linux controls (2 runs) | 227, 228 | 5 | 17/17 (100.0%) | 17/17 (100.0%) | +205.7% | +12.8% |
+
+*\*Run 236 (`omarchy-agentic-stock-skills`) lost one case (`theme-new`) on `test4` to the known
+VM restore race (`rm: cannot remove '.local/state/omarchy': Is a directory`, 0/0 checks at 0 s),
+so run 236 contributes 11 paired tasks instead of 12.*
+
+<!-- figure: results-tdos-by-bench -->
+
+**Per-run breakdown (runs 221 to 236).** Every run in the export is listed, including excluded
+run 221:
+
+| run | bench | iter | stock checks | `tdos` checks | stock fresh tok | `tdos` fresh tok | stock time (err) | `tdos` time (err) |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 221 | `omarchy-agentic-tdos` (excluded) | pre-fix | 12/19 | 17/19 | 23,286 | 18,619 | 929 s (1) | 263 s (0) |
+| 222 | `omarchy-agentic-stock-skills` | 1 | 79/81 | 80/81 | 138,392 | 167,646 | 1,674 s (0) | 2,098 s (1) |
+| 223 | `omarchy-agentic-tdos` | 1 | 14/19 | 18/19 | 54,023 | 24,903 | 441 s (0) | 352 s (0) |
+| 224 | `omarchy-agentic-config` | 1 | 9/9 | 9/9 | 31,333 | 15,908 | 200 s (0) | 186 s (0) |
+| 225 | `omarchy-agentic-stale-advice` | 1 | 10/12 | 11/12 | 19,679 | 8,291 | 179 s (0) | 136 s (0) |
+| 226 | `omarchy-agentic-root-config` | 1 | 8/8 | 8/8 | 7,153 | 7,402 | 141 s (0) | 121 s (0) |
+| 227 | `linux-agentic-triage` (control) | 1 | 6/6 | 6/6 | 1,742 | 1,332 | 166 s (0) | 143 s (0) |
+| 228 | `linux-agentic-deep-triage` (control) | 1 | 11/11 | 11/11 | 2,189 | 10,687 | 189 s (0) | 257 s (0) |
+| 229 | `omarchy-agentic-games` | 1 | 22/23 | 23/23 | 62,717 | 53,956 | 1,700 s (2) | 1,350 s (1) |
+| 230 | `omarchy-agentic-hard` | 2 | 29/31 | 29/31 | 25,449 | 16,286 | 534 s (0) | 386 s (0) |
+| 231 | `omarchy-agentic-tdos` | 2 | 16/19 | 18/19 | 19,980 | 15,338 | 914 s (1) | 256 s (0) |
+| 232 | `omarchy-agentic-games` | 2 | 23/23 | 23/23 | 44,192 | 42,499 | 1,165 s (1) | 659 s (0) |
+| 233 | `omarchy-agentic-ops` | 3 | 29/31 | 29/31 | 17,339 | 14,876 | 476 s (0) | 392 s (0) |
+| 234 | `omarchy-agentic-hard` | 3 | 29/31 | 31/31 | 24,811 | 22,824 | 529 s (0) | 412 s (0) |
+| 235 | `omarchy-agentic-tdos` | 3 | 16/19 | 18/19 | 45,114 | 10,041 | 980 s (1) | 239 s (0) |
+| 236 | `omarchy-agentic-stock-skills` (11*) | 3 | 71/73 | 72/73 | 162,844 | 162,886 | 1,910 s (0) | 1,896 s (0) |
+
+<!-- figure: results-tdos-efficiency -->
+
+**What changed between iterations, and what was excluded:**
+
+- **Excluded run 221 (`omarchy-agentic-tdos`):** stayed in the export on purpose, left out of
+  the counted totals because two `post:` assertions had spec bugs (`btrfs-overlayfs` instead of
+  Omarchy 4.6's `omarchy-snapshot-overlay`, and `pacman -Qkk omarchy-settings` without `sudo`).
+- **Idle non-Omarchy canary (run 220, not exported):** canary runs are excluded from `results/`
+  by `export_results.py`. On that single non-Omarchy prompt, `stock` spent 3,964 fresh input
+  tokens (peak context 4,061) against `this-device-and-os` at 2,604 fresh input tokens (peak
+  context 2,741), a **34.3% reduction** from collapsing seven stock frontmatter blocks (4,659 B)
+  into one (1,010 B).
+- **Iteration 1 to 2 (`tdos` v1 to v2):** added the explicit no-foreground-GUI rule, tighter
+  mkinitcpio and Lua invariants, and a 360-character default `audit_note` trim in `tdos get`.
+  `game-arcade-playable` dropped from 586 s (stalled) in run 229 to 268 s (clean `ok`) in run
+  232, and `app-simple` dropped from 549 s (stalled) in run 222 to 263 s (clean `8/8`) in run
+  236, beating `stock`'s 331 s.
+- **Iteration 2 to 3 (`SHOW_STOCK` harness bug fix):** `omarchy-settings 4.6.0-1` owns
+  `/usr/share/omarchy/default/agents/skills/`, so mounting `HIDE_STOCK` tmpfs over that directory
+  for non-`stock` arms caused `sudo pacman -Qkk omarchy-settings` to fail falsely during `post:`
+  grading in runs 223, 230, and 231. Running `SHOW_STOCK` before `vmchecks.run_post()` fixed the
+  false failures completely, pinned by a regression test in `skillbench/tests/test_bench.py`, and
+  both `oomd` (run 234) and `mkinitcpio` (run 235) then hit 5/5 on `this-device-and-os`.
+
+**Caveats on the `this-device-and-os` series:**
+
+- **Repeated benches across iterations.** Iterations 1, 2, and 3 share several benches
+  (`omarchy-agentic-tdos`, `omarchy-agentic-hard`, `omarchy-agentic-games`, and
+  `omarchy-agentic-stock-skills`), so the 60 pooled pairs are not 60 independent tasks and the
+  pooled sign-flip `p = 0.043` treats repeated tasks as independent.
+- **One model family.** Every `this-device-and-os` run so far used
+  `inkling-2-mini-iq3s-131k-low@pi`. Replication on a second model (such as Qwen4 35B A3B) is
+  still owed.
+- **Control token overhead on `linux-agentic-deep-triage`.** Both arms passed 17/17 control
+  checks, while `this-device-and-os` spent 10,687 fresh tokens on run 228 against `stock`'s
+  2,189 because the agent queried `tdos` while triaging.
+
 ## Which models can be measured at all
 
 Separate from whether a skill helps: **only 4 of 14 local models can drive an agent loop**,
@@ -257,8 +359,9 @@ and one that cannot emit a tool call all produce the **same** score: the untouch
 
 ## What is not claimed
 
-- **Nothing about the corpus skill.** Every number above measures the *upstream* Omarchy
-  skill. The corpus-backed skill this repository exists to build has not been written.
+- **No multi-model generalisation yet for `this-device-and-os`.** Runs 222 to 236 measure one
+  model (`inkling-2-mini-iq3s-131k-low@pi`) on the typed agentic lane. Chat-lane numbers on this
+  page still measure the unmodified upstream `omarchy/SKILL.md`.
 - **Nothing about real users.** These are seeded VMs and graded assertions, not people.
-- **Nothing durable about specific models.** Providers retire and replace them; the runs are
+- **Nothing durable about specific models.** Providers retire and replace them, so the runs are
   dated and the ids are recorded so a figure can be attributed rather than assumed current.

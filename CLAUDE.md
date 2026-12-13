@@ -29,10 +29,10 @@ This **is** a **public** git repository: `TechLuddite/opinionated-omarchy`, publ
 <https://techluddite.github.io/opinionated-omarchy/>. The site is built from the corpus by
 `research/tools/build_site.py` and deployed by `.github/workflows/pages.yml`. That workflow
 triggers on `problems.jsonl`, `categories.json`, `build_site.py`, `research/assets/fonts/**`,
-the workflow itself, and **the six documents the site renders**: `research/README.md`,
-`skillbench/README.md`, `skillbench/MODELS.md`, `skillbench/ZEN.md`, `JOURNAL.md` and
-`writeups/**`. Those last six matter because the site now publishes them as pages, so
-editing one changes a published page and must republish. The generated `docs/` is **gitignored** by the anchored pattern `/docs/`, so the 4.3 MB never enters
+the workflow itself, and **the eight documents the site renders**: `opinionated-omarchy/README.md`,
+`research/README.md`, `skillbench/README.md`, `skillbench/MODELS.md`, `skillbench/RESULTS.md`,
+`skillbench/ZEN.md`, `JOURNAL.md` and `writeups/**`. Those eight matter because the site publishes
+them as pages, so editing one changes a published page and must republish. The generated `docs/` is **gitignored** by the anchored pattern `/docs/`, so the ~4.3 MB never enters
 history. The default branch is `main` (renamed from `claude/greenfield-repo-setup-l5fzae`
 on 2026-09-03; GitHub redirects the old name, but update any local clone with
 `git branch -m` and `git branch --set-upstream-to=origin/main`). Work happens on
@@ -46,8 +46,10 @@ README.md                the public landing page on GitHub; the vaporware joke i
 assets/readme/           the screenshot the README embeds; retake it when the site changes
 omarchy/                 upstream skill: system customization  (7 files)
 diagnose-crash/          upstream skill: crash diagnosis       (2 files)
-opinionated-omarchy/     where the skill this repo is building will live, nothing written yet
-  CLAUDE.md              what belongs here and what it has to beat; read before writing
+opinionated-omarchy/     the `this-device-and-os` skill, builder (`build_upstream.py`), and tests
+  README.md              public skill guide (rendered onto the site as `skill.html`)
+  CLAUDE.md              architecture invariants, provenance rules, and benchmark bar
+  this-device-and-os/    router `SKILL.md`, zero-dependency `scripts/tdos`, derived `data/upstream.db`
 research/                the troubleshooting corpus + its tooling
   README.md              design, record schema, trust model — read this first
   data/problems.jsonl    SOURCE OF TRUTH, one JSON record per line
@@ -80,10 +82,10 @@ research/                the troubleshooting corpus + its tooling
   *.md, *.html, hc.cpp   loose Hyprland wiki pages the user downloaded; NOT corpus
 skillbench/              the Skill Bench container — measures whether a skill helps
   app/                   FastAPI app: runner, graders, loader, themed UI
-  benches/               19 bench specs (11 Omarchy, 6 controls, gauntlet, crash), and
-                         preflight-canary, which tests the setup and is never exported
+  benches/               23 bench specs (6 Omarchy chat, 9 Omarchy agentic, 6 controls, gauntlet,
+                         crash), and preflight-canary, which tests the setup and is never exported
   benches/CLAUDE.md      the bench-spec schema — read before writing or editing a bench
-  skills.yaml            skill bundle manifest, points at ../omarchy and ../diagnose-crash
+  skills.yaml            skill bundle manifest (`omarchy`, `diagnose-crash`, `this-device-and-os`)
   tools/                 probe_models.py (local feasibility), probe_zen.py (cloud
                          terrain), lift_test.py (significance),
                          check_seeds.py (seed repeatability; run BEFORE any long run)
@@ -113,15 +115,12 @@ docs/                    DERIVED public site; NOT tracked, built by build_site.p
 JOURNAL.md               where we stopped, what's left
 ```
 
-`opinionated-omarchy/` is **the destination for the skill this repo exists to produce**,
-the one that makes the corpus agent-consumable. Nothing is written there yet, and as of
-2026-09-06 the operator's own reading is that the corpus needs to be much larger and much
-more deeply audited before a skill built on it is worth writing. The slot is not
-speculative, but the skill is not close either. It now holds
-[opinionated-omarchy/CLAUDE.md](opinionated-omarchy/CLAUDE.md), which records what the skill
-has to be, the +29.3 pt / −2.3 pt baseline it has to beat, and the provenance it must not
-launder. Read that before writing anything there. (That file also replaced the zero-byte
-`.gitkeep` that used to hold the directory open, since git tracks files, not directories.)
+`opinionated-omarchy/` holds **`this-device-and-os`**, the agent skill built on 2026-12-11/12
+that makes the 790-record [research corpus](research/), Omarchy 4.6's seven stock skills, and
+persistent per-machine overrides searchable through one zero-dependency Python SQLite FTS5 CLI
+(`scripts/tdos`). Read [opinionated-omarchy/CLAUDE.md](opinionated-omarchy/CLAUDE.md) for the
+provenance rules it must never regress, and [opinionated-omarchy/README.md](opinionated-omarchy/README.md)
+for the CLI surface and build commands.
 
 A second placeholder, `omarchy-old/`, was deleted on 2026-08-28: nobody could recall what it
 was for, which is reason enough not to keep an empty directory around.
@@ -1219,10 +1218,11 @@ Three things are specific to this repo and are the ones that get got wrong:
   2026-09-06 and is not a defect to tidy. Its numbers are checkable like every other
   number here, so recompute them when the corpus or the export changes, and retake
   `assets/readme/site.png` when the site's front page changes.
-- **Seven documents are now PUBLISHED, not just tracked.** `research/README.md`,
-  `skillbench/README.md`, `skillbench/RESULTS.md`, `skillbench/MODELS.md`,
+- **Eight documents are now PUBLISHED, not just tracked.** `opinionated-omarchy/README.md`,
+  `research/README.md`, `skillbench/README.md`, `skillbench/RESULTS.md`, `skillbench/MODELS.md`,
   `skillbench/ZEN.md`, `JOURNAL.md` and the writeup are rendered onto the site by
-  `build_site.py`'s `DOCS` table and reached from the "How this was built" cards. Write them as public pages rather than as repo-internal
+  `build_site.py`'s `DOCS` table and linked from the front page's `Start Here` and
+  `Reference and Logs` cards. Write them as public pages rather than as repo-internal
   notes. `md_doc` handles headings, paragraphs, lists, fenced and inline code, pipe tables,
   blockquotes, bold, italic, links and rules; anything else stays as escaped text rather
   than being dropped, so check a new construct renders before relying on it.

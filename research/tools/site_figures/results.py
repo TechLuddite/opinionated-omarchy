@@ -191,6 +191,7 @@ def fig_totals(ctx):
     aborted = [r["id"] for r in rows if r["status"] == "aborted"]
     typed = sorted({rid for *_, models in TYPED_ROUNDS for ids in models.values()
                     for rid in ids})
+    tdos = sorted({rid for *_, ids in TDOS_ITERATIONS for rid in ids} | set(TDOS_CONTROLS))
     cited = sorted({r for r, _ in CHAT_RUNS} | {r for pair in DECAY[:2] for r in pair[:1]}
                    | set(AGENTIC))
     tiles = svg.stat_tiles([
@@ -199,14 +200,17 @@ def fig_totals(ctx):
         ("GRADED ASSERTIONS", grades, "the individual checks"),
         ("RUNS BEHIND THE FINDINGS", len(cited), "runs " + _list(cited)),
         ("RUNS WITHDRAWN", len(WITHDRAWN), "runs " + _list(WITHDRAWN)),
-        ("TYPED RUNS DRAWN", len(typed), f"{len(TYPED_ROUNDS)} rounds, runs {min(typed)} "
+        ("TYPED STOCK RUNS", len(typed), f"{len(TYPED_ROUNDS)} rounds, runs {min(typed)} "
                                          f"to {max(typed)}"),
+        ("TDOS HEAD-TO-HEAD", len(tdos), f"{len(TDOS_ITERATIONS)} iterations, runs {min(tdos)} "
+                                         f"to {max(tdos)}"),
     ])
     cap = (f"Counted from the three files in skillbench/results/. The totals include "
            f"{len(aborted)} aborted runs ({_list(aborted)}) and every other run in the export. The "
            f"chat-lane and agentic findings rest on runs {_list(cited)}. Runs {_list(WITHDRAWN)} "
-           "are withdrawn, and the section on them says why. The typed-lane section draws "
-           f"{len(typed)} runs counted in {len(TYPED_ROUNDS)} rounds and no others.")
+           "are withdrawn, and the section on them says why. The typed stock section draws "
+           f"{len(typed)} runs across {len(TYPED_ROUNDS)} rounds, and the `this-device-and-os` "
+           f"head-to-head section draws {len(tdos)} runs across {len(TDOS_ITERATIONS)} iterations.")
     return svg.figure(ctx.name, "What this page rests on", tiles, cap)
 
 
@@ -773,3 +777,224 @@ def fig_typed_stats(ctx):
            "plus cache reads, and are not the size of a prompt. Rows compare only within one "
            "round, and the time columns only between the models of one round.")
     return svg.figure(ctx.name, "Every measured statistic per model, round and arm", table, cap)
+
+
+# ---------------------------------------------------------------------------------------
+# This repository's skill (`skill:this-device-and-os`) head to head against Omarchy 4.6's
+# seven `stock` skills on the same model (`inkling-2-mini-iq3s-131k-low@pi`), running both
+# arms at the same time on two RTX 3090 GPUs (2026-12-12, runs 222 to 236).
+#
+# Run 221 is excluded from the counted iterations because two post assertions in the first
+# `omarchy-agentic-tdos` spec had spec bugs (it stays in the export on purpose). Run 220
+# was a preflight-canary idle-overhead check and is not exported.
+
+TDOS_VARIANT = "skill:this-device-and-os"
+TDOS_MODEL = _INK
+TDOS_ITERATIONS = [
+    # (iter_id, heading, short_label, [counted Omarchy run ids])
+    (1, "Iteration 1, v1 skill, 6 Omarchy benches", "Iter 1, v1 (6 benches)",
+     [222, 223, 224, 225, 226, 229]),
+    (2, "Iteration 2, v2 skill, 3 Omarchy benches", "Iter 2, v2 (3 benches)",
+     [230, 231, 232]),
+    (3, "Iteration 3, v2 + fix, 4 Omarchy benches", "Iter 3, v2 + fix (4 benches)",
+     [233, 234, 235, 236]),
+]
+TDOS_CONTROLS = [227, 228]
+TDOS_VOID = [221]
+
+
+@functools.lru_cache(maxsize=None)
+def tdos_agg(repo, run_ids):
+    """Paired stock vs this-device-and-os aggregate over `run_ids` from the tracked export."""
+    runs = _runs_by_id(repo)
+    by_run = {}
+    for c in _jsonl(repo, "cases.jsonl"):
+        if c["run_id"] in run_ids:
+            by_run.setdefault(c["run_id"], []).append(c)
+    lt = _lift_test(repo)
+    diffs, up, down, tie = [], 0, 0, 0
+    sk = sn = tk = tn = 0
+    sfresh = tfresh = sout = tout = 0
+    slat = tlat = 0.0
+    serr = terr = 0
+    setup_skips = []
+    per_run = []
+    for rid in run_ids:
+        r = runs[rid]
+        if r["status"] != "done" or (r.get("params") or {}).get("input") != "typed":
+            raise ValueError(f"run {rid} is not a finished typed run")
+        by_task = {}
+        for c in by_run.get(rid, []):
+            if c["model"] == TDOS_MODEL:
+                by_task.setdefault(c["task_id"], {})[c["variant"]] = c
+        r_sk = r_sn = r_tk = r_tn = r_pairs = 0
+        for tid in sorted(by_task):
+            pair = by_task[tid]
+            cs, ct = pair.get("stock"), pair.get(TDOS_VARIANT)
+            if not cs or not ct:
+                continue
+            if cs["n_post"] == 0 or ct["n_post"] == 0:
+                setup_skips.append((rid, tid))
+                continue
+            r_pairs += 1
+            d = (ct["n_post_passed"] / ct["n_post"]) - (cs["n_post_passed"] / cs["n_post"])
+            diffs.append(d)
+            if d > 1e-12:
+                up += 1
+            elif d < -1e-12:
+                down += 1
+            else:
+                tie += 1
+            r_sk += cs["n_post_passed"]
+            r_sn += cs["n_post"]
+            r_tk += ct["n_post_passed"]
+            r_tn += ct["n_post"]
+            sk += cs["n_post_passed"]
+            sn += cs["n_post"]
+            tk += ct["n_post_passed"]
+            tn += ct["n_post"]
+            st_s, st_t = cs.get("stats") or {}, ct.get("stats") or {}
+            sfresh += int(st_s.get("input_fresh") or 0)
+            tfresh += int(st_t.get("input_fresh") or 0)
+            sout += int(st_s.get("output") or cs.get("completion_tokens") or 0)
+            tout += int(st_t.get("output") or ct.get("completion_tokens") or 0)
+            slat += cs["latency_s"] or 0.0
+            tlat += ct["latency_s"] or 0.0
+            if cs["status"] != "ok":
+                serr += 1
+            if ct["status"] != "ok":
+                terr += 1
+        per_run.append({
+            "run_id": rid, "bench": r["bench"], "pairs": r_pairs,
+            "stock_k": r_sk, "stock_n": r_sn, "tdos_k": r_tk, "tdos_n": r_tn,
+        })
+    lt.AUX = random.Random(AUX_SEED)
+    p, exact = lt.sign_flip_p(diffs)
+    return {
+        "pairs": len(diffs), "up": up, "tie": tie, "down": down,
+        "diff": _mean(diffs) if diffs else 0.0, "p": p, "exact": exact,
+        "stock_k": sk, "stock_n": sn, "tdos_k": tk, "tdos_n": tn,
+        "stock_fresh": sfresh, "tdos_fresh": tfresh,
+        "stock_out": sout, "tdos_out": tout,
+        "stock_lat": slat, "tdos_lat": tlat,
+        "stock_err": serr, "tdos_err": terr,
+        "setup_skips": tuple(setup_skips),
+        "per_run": tuple(per_run),
+    }
+
+
+def tdos_campaign_summary(repo):
+    """Headline figures for both results.html and the front page, computed from the export."""
+    om_ids = tuple(rid for *_, ids in TDOS_ITERATIONS for rid in ids)
+    om = tdos_agg(repo, om_ids)
+    ctl = tdos_agg(repo, tuple(TDOS_CONTROLS))
+    return {"omarchy": om, "controls": ctl, "run_ids": om_ids + tuple(TDOS_CONTROLS)}
+
+
+@register("results-tdos-summary")
+def fig_tdos_summary(ctx):
+    s = tdos_campaign_summary(ctx.repo)
+    om, ctl = s["omarchy"], s["controls"]
+    fresh_pct = (om["tdos_fresh"] - om["stock_fresh"]) / om["stock_fresh"] * 100
+    lat_pct = (om["tdos_lat"] - om["stock_lat"]) / om["stock_lat"] * 100
+    tiles = svg.stat_tiles([
+        ("PAIRED OMARCHY CASES", om["pairs"],
+         f"{om['up']} better, {om['tie']} tied, {om['down']} worse"),
+        ("PAIRED LIFT", pt(om["diff"]) + " pt", f"two-sided sign-flip {_pfmt(om['p'])}"),
+        ("CHECKS PASSED", f"{om['tdos_k']}/{om['tdos_n']}",
+         f"{om['tdos_k']/om['tdos_n']*100:.1f}% vs stock {om['stock_k']}/{om['stock_n']} "
+         f"({om['stock_k']/om['stock_n']*100:.1f}%)"),
+        ("FRESH INPUT TOKENS", f"{fresh_pct:+.1f}%",
+         f"{_k(om['tdos_fresh'])} vs stock {_k(om['stock_fresh'])}"),
+        ("TOTAL WALL TIME", f"{lat_pct:+.1f}%",
+         f"{om['tdos_lat']/60:.0f}m ({om['tdos_err']} err) vs {om['stock_lat']/60:.0f}m "
+         f"({om['stock_err']} err)"),
+        ("CONTROL CHECKS", f"{ctl['tdos_k']}/{ctl['tdos_n']}",
+         f"stock {ctl['stock_k']}/{ctl['stock_n']} across {ctl['pairs']} tasks"),
+    ])
+    skips = ", ".join(f"run {r} ({t})" for r, t in om["setup_skips"])
+    cap = ("Pooled across the 13 counted Omarchy runs (runs 222 to 226 and 229 to 236) on "
+           "`inkling-2-mini-iq3s-131k-low@pi`, both arms running simultaneously on separate "
+           "RTX 3090 GPUs. Control checks come from runs 227 and 228. Run 221 is excluded for "
+           "two spec bugs fixed before run 223"
+           + (f", and {skips} is excluded for a 0/0 VM restore race" if skips else "")
+           + ". Iterations 1, 2 and 3 repeat several benches across iterations, so the 60 pairs "
+           "are not 60 distinct tasks.")
+    return svg.figure(ctx.name, "Head to head: this-device-and-os against Omarchy stock skills",
+                      tiles, cap)
+
+
+@register("results-tdos-by-bench")
+def fig_tdos_by_bench(ctx):
+    series = [("stock (7 skills)", svg.BARE), ("this-device-and-os", svg.SKILL)]
+    panels = []
+    for it, heading, _, ids in TDOS_ITERATIONS:
+        agg = tdos_agg(ctx.repo, tuple(ids))
+        rows = []
+        for r in agg["per_run"]:
+            rows.append((
+                f"{r['bench']}, run {r['run_id']}",
+                [r["stock_k"] / r["stock_n"], r["tdos_k"] / r["tdos_n"]],
+                [f"{r['stock_k']}/{r['stock_n']}", f"{r['tdos_k']}/{r['tdos_n']}"],
+            ))
+        panels.append(svg.paired_bars(
+            f"{ctx.name}-i{it}", rows, series,
+            f"Checks passed per bench, {heading}", max_value=1.0, heading=heading))
+    ctl = tdos_agg(ctx.repo, tuple(TDOS_CONTROLS))
+    ctl_rows = [(
+        f"{r['bench']}, run {r['run_id']}",
+        [r["stock_k"] / r["stock_n"], r["tdos_k"] / r["tdos_n"]],
+        [f"{r['stock_k']}/{r['stock_n']}", f"{r['tdos_k']}/{r['tdos_n']}"],
+    ) for r in ctl["per_run"]]
+    panels.append(svg.paired_bars(
+        f"{ctx.name}-ctl", ctl_rows, series,
+        "Checks passed on general-Linux control benches", max_value=1.0,
+        heading="General-Linux controls, runs 227 and 228"))
+    cap = ("Machine-state checks passed over checks graded for every counted head-to-head run "
+           "on `inkling-2-mini-iq3s-131k-low@pi`. Iteration 1 tested v1 of `this-device-and-os` "
+           "across six Omarchy benches and both controls. Iteration 2 tested v2 (tighter invariants "
+           "and no-foreground-GUI rule) after adding `omarchy-agentic-hard`. Iteration 3 added "
+           "`omarchy-agentic-ops` and fixed `SHOW_STOCK` running before `post:` grading so "
+           "`pacman -Qkk omarchy-settings` stopped failing on non-stock arms. In run 236, "
+           "`theme-new` hit a 0/0 VM restore error on `test4` and is omitted from both bars.")
+    return svg.figure(ctx.name, "Checks passed per bench across three iterations", panels, cap)
+
+
+@register("results-tdos-efficiency")
+def fig_tdos_efficiency(ctx):
+    series = [("stock (7 skills)", svg.BARE), ("this-device-and-os", svg.SKILL)]
+    buckets = [(short, tdos_agg(ctx.repo, tuple(ids)))
+               for _, _, short, ids in TDOS_ITERATIONS]
+    buckets.append(("Controls (2 benches)", tdos_agg(ctx.repo, tuple(TDOS_CONTROLS))))
+
+    def panel(key, heading, value, text, top=None):
+        groups = [(label, [value(a, "stock"), value(a, "tdos")],
+                   [text(a, "stock"), text(a, "tdos")]) for label, a in buckets]
+        mx = top or max(max(g[1]) for g in groups) or 1
+        return svg.paired_bars(f"{ctx.name}-{key}", groups, series,
+                               f"{heading}, stock vs this-device-and-os",
+                               max_value=mx, heading=heading)
+
+    panels = [
+        panel("checks", "Checks passed",
+              lambda a, k: a[f"{k}_k"] / a[f"{k}_n"],
+              lambda a, k: f"{a[f'{k}_k']}/{a[f'{k}_n']}", top=1.0),
+        panel("fresh", "Fresh input tokens",
+              lambda a, k: a[f"{k}_fresh"],
+              lambda a, k: _k(a[f"{k}_fresh"])),
+        panel("time", "Total wall time, minutes",
+              lambda a, k: a[f"{k}_lat"] / 60.0,
+              lambda a, k: f"{a[f'{k}_lat'] / 60.0:.1f}m"),
+        panel("err", "Stalls and timeouts",
+              lambda a, k: a[f"{k}_err"],
+              lambda a, k: str(a[f"{k}_err"])),
+    ]
+    cap = ("Aggregated per iteration over paired cases with valid grades. Fresh input tokens "
+           "exclude prompt-cache hits and come from pi's session stats recorded in `cases.jsonl`. "
+           "`this-device-and-os` used fewer fresh input tokens and finished faster in all three "
+           "Omarchy iterations while passing equal or more checks and hitting fewer stalls. On "
+           "the general-Linux controls (runs 227 and 228), both arms passed 17/17 checks, while "
+           "`this-device-and-os` spent more fresh tokens on `linux-agentic-deep-triage` "
+           "(10.7k against 2.2k).")
+    return svg.figure(ctx.name, "Score, fresh input tokens, wall time and stalls per iteration",
+                      panels, cap)

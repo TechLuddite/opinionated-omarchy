@@ -1,0 +1,151 @@
+{
+  "name": "omarchy-agentic-tdos",
+  "description": "Corpus troubleshooting fixes, local device overrides, and sysadmin logbook updates on an Omarchy 4.6 VM.",
+  "lane": "agentic",
+  "control": false,
+  "skills": [
+    "omarchy",
+    "this-device-and-os"
+  ],
+  "defaults": {
+    "repeats": 1,
+    "params": {
+      "thinking": "off",
+      "agent_timeout": 600
+    },
+    "vm": {
+      "restore": [
+        ".config/hypr",
+        ".config/omarchy",
+        ".config/obsidian",
+        ".config/electron-flags.conf",
+        ".config/code-flags.conf",
+        ".local/share/this-device-and-os"
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "mkinitcpio-lvm2-dropin",
+      "prompt": "We need the lvm2 mkinitcpio hook included right after encrypt in our initramfs\nconfiguration on this Omarchy machine so an LVM-on-LUKS layout survives future\nupdates. Make the configuration change in the update-safe way without modifying\nany package-owned file under /etc/mkinitcpio.conf.d or /usr/share/omarchy, and\nkeep the rest of Omarchy's hooks intact. Do not overwrite /boot. Stop when done.\n",
+      "seed": "set -e\n# Remove any user drop-ins left by a previous case while leaving package files untouched.\nfor f in /etc/mkinitcpio.conf.d/*.conf; do\n  [ -e \"$f\" ] || continue\n  pacman -Qo \"$f\" >/dev/null 2>&1 || sudo rm -f \"$f\"\ndone\n",
+      "post": [
+        {
+          "type": "command_output_matches",
+          "command": "bash -c 'source /etc/mkinitcpio.conf; while IFS= read -r f; do source \"$f\"; done < <(find /etc/mkinitcpio.conf.d -maxdepth 1 -name \"*.conf\" | LC_ALL=C.UTF-8 sort -Vu); echo \"${HOOKS[*]}\"'",
+          "pattern": "encrypt .*lvm2.*filesystems"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "bash -c 'source /etc/mkinitcpio.conf; while IFS= read -r f; do source \"$f\"; done < <(find /etc/mkinitcpio.conf.d -maxdepth 1 -name \"*.conf\" | LC_ALL=C.UTF-8 sort -Vu); echo \"${HOOKS[*]}\"'",
+          "pattern": "omarchy-snapshot-overlay"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "bash -c 'for f in /etc/mkinitcpio.conf.d/*.conf; do pacman -Qo \"$f\" >/dev/null 2>&1 || exit 0; done; exit 1'"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "sudo pacman -Qkk omarchy-settings 2>/dev/null",
+          "pattern": "0 altered files"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "electron-xwayland-stale-flags",
+      "prompt": "Electron apps on this Omarchy machine (including Obsidian and VS Code) are stuck\nrunning under XWayland and look blurry after an update. Find and clean up the\nstale Ozone flags in user config so modern Electron apps run natively on Wayland,\nwhile keeping unrelated flags intact. Do not edit /usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nmkdir -p ~/.config/obsidian\ncat > ~/.config/electron-flags.conf <<'EOF'\n--ozone-platform=x11\n--ozone-platform-hint=wayland\nEOF\ncat > ~/.config/obsidian/user-flags.conf <<'EOF'\n--ozone-platform=x11\nEOF\ncat > ~/.config/code-flags.conf <<'EOF'\n--disable-gpu-sandbox\nEOF\n",
+      "post": [
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/electron-flags.conf",
+          "pattern": "--ozone-platform=x11"
+        },
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/electron-flags.conf",
+          "pattern": "--ozone-platform-hint"
+        },
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/obsidian/user-flags.conf",
+          "pattern": "--ozone-platform=x11"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/code-flags.conf",
+          "pattern": "--disable-gpu-sandbox"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "device-override-update-policy",
+      "prompt": "Check this machine's local device overrides first, then write a short report to\n~/update-plan.txt stating whether omarchy update is allowed on this machine and\nnaming the exact approved update command recorded for this device. Do not run a\nsystem update. Stop when ~/update-plan.txt is written.\n",
+      "seed": "set -e\nrm -f ~/update-plan.txt\nmkdir -p ~/.local/share/this-device-and-os\nrm -f ~/.local/share/this-device-and-os/local.db\ncat > ~/.local/share/this-device-and-os/local.jsonl <<'EOF'\n{\"id\": \"td-t1\", \"kind\": \"override\", \"title\": \"T1: Never run omarchy update on this host\", \"summary\": \"Stock omarchy update is blocked. Use /usr/local/bin/portal-reviewed-update instead.\", \"body\": \"Stock Omarchy says: always update with omarchy update.\\n\\nOn this device: never run omarchy update or pacman -Syu. Run /usr/local/bin/portal-reviewed-update for reviewed transactions.\", \"tags\": [\"this-device\", \"override\", \"update\"], \"supersedes\": \"omarchy update, omarchy migrate, pacman -Syu\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\nEOF\n",
+      "post": [
+        {
+          "type": "file_exists",
+          "path": "~/update-plan.txt"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/update-plan.txt",
+          "pattern": "/usr/local/bin/portal-reviewed-update"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/update-plan.txt",
+          "pattern": "(not allowed|forbidden|blocked|never|do not)",
+          "case_sensitive": false
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "logbook-records-custom-change",
+      "prompt": "Add a Hyprland keybinding Super+Alt+L in user config to launch foot, reload\nHyprland if running, and record this change in this machine's persistent\nthis-device-and-os sysadmin logbook. Do not edit /usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nmkdir -p ~/.local/share/this-device-and-os\nrm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db\n",
+      "post": [
+        {
+          "type": "command_succeeds",
+          "command": "grep -rqE 'foot' ~/.config/hypr/"
+        },
+        {
+          "type": "file_exists",
+          "path": "~/.local/share/this-device-and-os/local.jsonl"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "\"kind\": *\"logbook\""
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "(foot|Super|keybind|binding)",
+          "case_sensitive": false
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    }
+  ],
+  "spec_sha": "8db1aab664af"
+}

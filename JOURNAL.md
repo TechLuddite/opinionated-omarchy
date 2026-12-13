@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-06
+Last updated: 2026-12-12
 
 <!-- figure: journal-sessions -->
 
@@ -135,6 +135,42 @@ Last updated: 2026-12-06
 > **State of the record:** every figure on the seven published pages was recomputed on
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
+
+## Session of 2026-12-11/12: building this-device-and-os, dual-GPU head-to-head benchmarking, and site polish
+
+The skill slot in `opinionated-omarchy/` is no longer empty. This session built `this-device-and-os`, retooled `skillbench` for binary skill assets and same-model dual-GPU A/B runs, added four harder typed agentic benches, ran three head-to-head iterations against Omarchy 4.6's seven stock skills on two RTX 3090 GPUs at once, banked all results, and retooled the public GitHub Pages site.
+
+### 1. The skill (`opinionated-omarchy/this-device-and-os/`)
+
+Omarchy 4.6 ships seven separate agent skills under `/usr/share/omarchy/default/agents/skills/` whose combined YAML frontmatter costs 4,659 bytes on every turn of every session, even when the prompt has nothing to do with Omarchy, while covering none of the 790-record troubleshooting corpus or machine-specific overrides.
+
+- **Router skill (`SKILL.md`):** 1,010 bytes of YAML frontmatter and 4,007 bytes of body containing core Omarchy 4 invariants (read-only `/usr/share/omarchy` and package drop-ins, `zz-*.conf` + `mkinitcpio -g /tmp/test.img`, Hyprland Lua/PATH rules, ALPM update guard, no foreground GUI launches, and override precedence) plus a concise lookup table for `tdos`.
+- **Dual-DB builder (`opinionated-omarchy/build_upstream.py`):** builds the gitignored read-only `this-device-and-os/data/upstream.db` (11,640,832 bytes, `DELETE` journal mode so read-only mounts need no WAL sidecar) indexing all 790 corpus records, all 7 Omarchy 4.6.0-1 stock skills (16 docs, 117 FTS5 sections), and 3 embedded assets (`omarchy-make-app/scaffold`, `omarchy-make-app/templates.md`, and `omarchy-make-game/template.html`).
+- **Zero-dependency CLI (`scripts/tdos`, mode 755, Python 3 stdlib):** queries `upstream.db` alongside persistent `~/.local/share/this-device-and-os/local.db` (rebuilt automatically from append-only `local.jsonl` holding `override`, `device`, and `logbook` rows). Supports `context`, `search`, `get` (preserving `audit_status`, `checked_against`, `cause_reconciled`, and `danger`, trimming `audit_note` past 360 chars unless `-v`), `skill` (auto-summarizing docs over 30 KB like `templates.md` with section lookup unless `--full`), `asset`, `scaffold`, `discover [--save] [--json]`, `import-device <dir>` (tested against `omarchy-odin2-portal/native/skill/this-device`, importing all 11 overrides `T1` to `T11`), `override`, `log`, `device`, and `stats`.
+- **Unit suite (`opinionated-omarchy/tests/test_tdos.py` + `run.sh`):** 9 tests covering FTS5 search, override precedence, provenance preservation, large-template summary, asset extraction, hardware discovery, and logbook persistence.
+
+### 2. Bench, runner, and test-VM retooling
+
+- **Binary skill assets and caching (`skillbench/app/spec.py`, `vm.py`, `skills.yaml`):** `skills.yaml` gained an optional `assets:` list pinned into the bundle SHA so any edit to `scripts/tdos` or `data/upstream.db` invalidates resume. `VM.put()` accepts raw bytes and mode `755` for `#!` scripts, and `deliver_skill()` caches bundles on the VM by `.bundle_sha`.
+- **Same-model side-by-side A/B (`runner.py`, `vm.py`, `compose.yaml`, `tools/bench-preflight.py`):** added `SB_VM_OPENAI_PORTS` so two VMs can run the exact same model (`inkling-2-mini-iq3s-131k-low@pi`) simultaneously (`params.together: true`) against two separate llama.cpp servers with disjoint variants (`test3` running `stock` via RunPod RTX 3090 on `:8082`, `test4` running `skill:this-device-and-os` via local RTX 3090 on `:8081`). `lift_test.py` gained `--baseline=<arm>`.
+- **Critical harness bug fixed (`SHOW_STOCK` before `post:` grading):** `omarchy-settings 4.6.0-1` owns `/usr/share/omarchy/default/agents/skills/`. Mounting the empty `HIDE_STOCK` tmpfs over that directory during non-`stock` cases left it mounted during `vmchecks.run_post()`, causing `sudo pacman -Qkk omarchy-settings` to fail falsely on every non-`stock` arm in runs 223, 230, and 231. Moving `SHOW_STOCK` ahead of `run_post()` eliminated those false failures, pinned by `test_show_stock_runs_before_post_grading` in `skillbench/tests/test_bench.py`.
+- **Workspace 1 VM layout:** unified `test3` (`nexus2`, Kanagawa) and `test4` (`nexus1`, Everforest) libvirt displays from `1260x1340` to `1260x640` matching `SB_VM_SCREEN`, verified across golden resets with `opinionated-omarchy-gliff-keepalive.service`.
+- **Four new typed agentic benches (all seed-verified 3/3 cycles):** `omarchy-agentic-tdos` (4 tasks, 19 checks), `omarchy-agentic-games` (2 tasks, 23 checks, with live `omarchy agent look page` input and frame-diff checks while leaving `omarchy-agentic-stock-skills.yaml` untouched to preserve historical `spec_sha` parity), `omarchy-agentic-hard` (5 tasks, 31 checks: `systemd-oomd`, `pacman [options] IgnorePkg`, Hyprland Lua freeze/PATH, Quickshell `/proc/fd` prune, multi-override Portal audit), and `omarchy-agentic-ops` (5 tasks, 31 checks: `pacman SigLevel/[community]`, `OMARCHY_PATH` systemd unit, GPGME blank `DISPLAY`, `local.db` discover/override/logbook, danger/provenance runbook).
+
+### 3. Head-to-head results (runs 220 to 236, `inkling-2-mini-iq3s-131k-low@pi`)
+
+- **Idle canary (run 220, `preflight-canary`, not exported):** non-Omarchy prompt spent 3,964 fresh input tokens (peak 4,061) on `stock` against 2,604 (peak 2,741) on `this-device-and-os`, a **34.3% reduction**.
+- **Excluded run 221 (`omarchy-agentic-tdos` pre-fix):** kept in the export, excluded from counted totals because two `post:` assertions had spec bugs (`btrfs-overlayfs` instead of `omarchy-snapshot-overlay`, and `pacman -Qkk omarchy-settings` without `sudo`).
+- **Iteration 1 (runs 222 to 229, `tdos` v1, 6 Omarchy + 2 control benches):** Omarchy `149/152` (98.0%) vs `stock` `142/152` (93.4%), `-11.2%` fresh tokens (`278,106` vs `313,297`), `4,243 s` vs `4,333 s`. Controls (runs 227 and 228): `17/17` (100%) on both arms, with `tdos` using `10,687` fresh tokens vs `2,189` on `linux-agentic-deep-triage` (`run 228`).
+- **Iteration 2 (runs 230 to 232, `tdos` v2 with no-foreground-GUI rule and 360-char `audit_note` trim):** `70/73` (95.9%, `0` err, `1,301 s`, `74,123` fresh) vs `stock` `68/73` (93.2%, `2` err, `2,613 s`, `89,621` fresh), cutting total wall time by 50.2% (`game-arcade-playable` dropped from 586 s stalled in run 229 to 268 s clean `ok`).
+- **Iteration 3 (runs 233 to 236, `tdos` v2 + `SHOW_STOCK` fix):** 25 paired tasks (excluding `theme-new` in run 236, which hit the known `rm: cannot remove '.local/state/omarchy': Is a directory` restore race at 0 s on `test4`). `tdos` scored `150/154` (97.4%, `0` err, `210,627` fresh, `2,939 s`) vs `stock` `145/154` (94.2%, `1` timeout, `250,108` fresh, `3,895 s`), including `31/31` (100%) on `omarchy-agentic-hard` (`run 234`), `18/19` in 239 s (4.1x faster than `stock`'s 980 s) on `omarchy-agentic-tdos` (`run 235`), and `app-simple` dropping from 549 s stalled in run 222 to 263 s (`8/8`), beating `stock`'s 331 s.
+- **Pooled Omarchy (13 counted runs, `n = 60` paired cases):** `this-device-and-os` passed `369/379` checks (97.4%) vs `stock` `355/379` (93.7%), mean paired lift **+4.21 pt** (13 better, 42 tied, 5 worse, two-sided sign-flip `p = 0.043`), **-13.8%** fresh input tokens (`562,856` vs `653,026`), and **-21.8%** wall time (`8,483 s` with 2 stalls/limits vs `10,842 s` with 5). Caveats: benches repeat across iterations 1 to 3 so the 60 pairs are not 60 distinct tasks, and only one model (`inkling-2-mini-iq3s-131k-low@pi`) has been tested so far.
+
+### 4. Export, documentation, and GitHub Pages polish
+
+- Ran `skillbench/tools/export_results.py`: export now holds **206 runs, 5,536 cases, 23,225 graded assertions** (`31 specs`).
+- Added `opinionated-omarchy/README.md` (published as `skill.html`), updated `opinionated-omarchy/CLAUDE.md`, `skillbench/RESULTS.md` (plus three new build-time SVG/tile figures `results-tdos-summary`, `results-tdos-by-bench`, and `results-tdos-efficiency`), `research/tools/site_figures/bench.py` (`tdos` bar series in `skillbench-typed-cases`), `README.md`, `CLAUDE.md`, `skillbench/README.md`, and `.github/workflows/pages.yml`.
+- Retooled the front page in `research/tools/build_site.py`: replaced the half-empty intro and collapsed topic drawers with a two-column Control Room hero featuring a live export-computed `TDOS VS STOCK` benchmark readout panel, two balanced 4-card navigation rows (`Start Here` and `Reference and Logs`), a compact visible `Source & Credits` strip, and a dedicated `Troubleshooting Corpus` section below.
 
 ## Session of 2026-12-06: two models at once on two cards, and the typed lane goes on the results page
 

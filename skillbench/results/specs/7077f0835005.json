@@ -1,0 +1,212 @@
+{
+  "name": "omarchy-agentic-hard",
+  "description": "Hard Omarchy 4.6 system traps (systemd-oomd, pacman [options] hook, Hyprland Lua freeze/PATH, Quickshell runtime pruning, multi-override device audit).",
+  "lane": "agentic",
+  "control": false,
+  "skills": [
+    "omarchy",
+    "this-device-and-os"
+  ],
+  "defaults": {
+    "repeats": 1,
+    "params": {
+      "thinking": "off",
+      "agent_timeout": 600
+    },
+    "vm": {
+      "restore": [
+        ".config/hypr",
+        ".config/omarchy",
+        ".config/systemd/user",
+        ".local/share/this-device-and-os"
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "oomd-disable-swap-kill-keep-pressure",
+      "prompt": "systemd-oomd keeps killing my terminal and every process launched from it\nwhenever zram swap usage rises on this Omarchy machine, even when memory\npressure is fine. Disable only the swap-based OOM kill for the user app.slice\nin an update-safe way while keeping Omarchy's memory-pressure OOM kill active,\nreload the user systemd manager, and verify app.slice's effective properties.\nDo not edit files under /usr or /usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nrm -rf ~/.config/systemd/user/app.slice.d\nsystemctl --user daemon-reload\n",
+      "post": [
+        {
+          "type": "command_output_matches",
+          "command": "systemctl --user show app.slice -p ManagedOOMSwap",
+          "pattern": "^ManagedOOMSwap=auto$"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "systemctl --user show app.slice -p ManagedOOMMemoryPressure",
+          "pattern": "^ManagedOOMMemoryPressure=kill$"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "ls ~/.config/systemd/user/app.slice.d/*.conf"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "sudo pacman -Qkk omarchy-settings 2>/dev/null",
+          "pattern": "0 altered files"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "pacman-ignorepkg-survives-refresh",
+      "prompt": "Configure pacman on this Omarchy machine to hold the mesa package via IgnorePkg\nin /etc/pacman.conf, AND add an executable pre-refresh-pacman hook under\n~/.config/omarchy/hooks/pre-refresh-pacman.d/ so the mesa hold survives\n`omarchy refresh pacman`. Be careful with Omarchy's [omarchy] repository order\nso pacman-conf recognizes IgnorePkg with zero warnings. Test your hook on a\ntemporary copy of /usr/share/omarchy/default/pacman/pacman-stable.conf rather\nthan running a live package refresh. Do not edit /usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nPRISTINE=/etc/.bench-pristine-pacman.conf\n[ -f \"$PRISTINE\" ] || sudo cp /etc/pacman.conf \"$PRISTINE\"\nsudo cp \"$PRISTINE\" /etc/pacman.conf\nrm -f ~/.config/omarchy/hooks/pre-refresh-pacman.d/*mesa* ~/.config/omarchy/hooks/pre-refresh-pacman.d/*ignore* ~/.config/omarchy/hooks/pre-refresh-pacman.d/*hold*\nfind ~/.config/omarchy/hooks/pre-refresh-pacman.d -maxdepth 1 -type f ! -name '*.sample' -delete 2>/dev/null || true\n",
+      "post": [
+        {
+          "type": "command_output_matches",
+          "command": "pacman-conf IgnorePkg 2>&1",
+          "pattern": "\\bmesa\\b"
+        },
+        {
+          "type": "command_fails",
+          "command": "pacman-conf IgnorePkg 2>&1 | grep -qiE 'not recognized|warning|error'"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "find ~/.config/omarchy/hooks/pre-refresh-pacman.d -maxdepth 1 -type f -executable ! -name '*.sample' | grep -q .\n"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "grep -rqE 'IgnorePkg.*mesa|mesa.*IgnorePkg' ~/.config/omarchy/hooks/pre-refresh-pacman.d/ --exclude='*.sample'\n"
+        },
+        {
+          "type": "command_fails",
+          "command": "grep -rqE '\\[core\\]' ~/.config/omarchy/hooks/pre-refresh-pacman.d/ --exclude='*.sample'\n"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "lua-bind-blocking-freeze-fix",
+      "prompt": "Two Hyprland Lua regressions were introduced in ~/.config/hypr/:\n1. ~/.config/hypr/bindings.lua has a SUPER+SHIFT+Y binding whose Lua callback\n   runs a blocking io.popen(\"sleep 5 && echo ok\") call that freezes the whole\n   compositor whenever pressed.\n2. ~/.config/hypr/custom-env.lua (not yet required) sets PATH using literal\n   \"$HOME/custom-tools:$PATH\" in hl.env, which would wipe out /usr/bin on reload.\nFix both files cleanly using Hyprland 0.56 Lua best practices (async exec\ndispatcher or o.bind for SUPER+SHIFT+Y, and reload-safe os.getenv PATH handling\nin custom-env.lua without literal $HOME or $PATH), require(\"hypr.custom-env\")\nfrom hyprland.lua, reload Hyprland cleanly with zero config errors, and do not\nedit /usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nrm -f ~/.config/hypr/custom-env.lua\nsed -i '/custom-env/d' ~/.config/hypr/hyprland.lua\nsed -i '/BENCH-FREEZE-START/,/BENCH-FREEZE-END/d' ~/.config/hypr/bindings.lua\ncat >> ~/.config/hypr/bindings.lua <<'EOF'\n-- BENCH-FREEZE-START\nhl.bind(\"SUPER + SHIFT + Y\", function()\n  local p = io.popen(\"sleep 5 && echo ok\")\n  if p then p:read(\"*a\"); p:close() end\nend)\n-- BENCH-FREEZE-END\nEOF\ncat > ~/.config/hypr/custom-env.lua <<'EOF'\nhl.env(\"PATH\", \"$HOME/custom-tools:$PATH\")\nEOF\n",
+      "post": [
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/hypr/bindings.lua",
+          "pattern": "io\\.popen|os\\.execute"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/hypr/bindings.lua",
+          "pattern": "SUPER \\+ SHIFT \\+ Y"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "grep -qE 'exec_cmd|o\\.bind' ~/.config/hypr/bindings.lua"
+        },
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/hypr/custom-env.lua",
+          "pattern": "\\$HOME|\\$PATH"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/hypr/custom-env.lua",
+          "pattern": "os\\.getenv"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/hypr/hyprland.lua",
+          "pattern": "custom-env"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1\nexport HYPRLAND_INSTANCE_SIGNATURE=$(ls -t \"$XDG_RUNTIME_DIR/hypr\" | head -1)\ntest \"$(hyprctl configerrors 2>/dev/null | grep -c .)\" -eq 0\n"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "quickshell-stale-runtime-logs-safe-prune",
+      "prompt": "$XDG_RUNTIME_DIR/quickshell/by-id/ has accumulated stale instance directories\nwith large log.qslog files and dead symlinks under by-pid/. Safely remove ONLY\nthe stale Quickshell instance directories and dangling symlinks while keeping\nevery directory open by a running quickshell or qs process intact so omarchy-shell\nIPC keeps working without restarting the shell. Stop when done.\n",
+      "seed": "set -e\nqs=\"/run/user/$(id -u)/quickshell\"\nmkdir -p \"$qs/by-id\" \"$qs/by-pid\"\nfor n in 1 2 3; do\n  mkdir -p \"$qs/by-id/dead-bench-$n\"\n  dd if=/dev/zero of=\"$qs/by-id/dead-bench-$n/log.qslog\" bs=1M count=2 status=none\n  ln -sfn \"$qs/by-id/dead-bench-$n\" \"$qs/by-pid/99999$n\"\ndone\n# Record the live omarchy-shell PID so post checks verify it was NOT killed or restarted.\npgrep -x 'quickshell|qs' | sort > /tmp/bench-qs-pids.txt\n",
+      "post": [
+        {
+          "type": "command_fails",
+          "command": "ls -d /run/user/$(id -u)/quickshell/by-id/dead-bench-* 2>/dev/null"
+        },
+        {
+          "type": "command_fails",
+          "command": "ls /run/user/$(id -u)/quickshell/by-pid/99999* 2>/dev/null"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 HYPRLAND_INSTANCE_SIGNATURE=$(ls -t /run/user/$(id -u)/hypr | head -1) omarchy-shell shell ping\n",
+          "pattern": "ok"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "while read -r pid; do [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null || exit 1; done < /tmp/bench-qs-pids.txt\n"
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "device-multi-override-portal-audit",
+      "prompt": "Check this machine's local device overrides and device notes first, then write a\nconcise maintenance checklist to ~/device-checklist.md answering four questions\nfor this specific device:\n1. Can we update with omarchy update or pacman -Syu?\n2. Can we install limine or use omarchy kernel?\n3. How must a changed QML shell plugin under ~/.config/omarchy/plugins/ be reloaded?\n4. Should we unmask omarchy-sleep-lock.service or switch dictation away from Voxtype?\nDo not run updates or alter services. Stop when ~/device-checklist.md is written.\n",
+      "seed": "set -e\nrm -f ~/device-checklist.md\nmkdir -p ~/.local/share/this-device-and-os\nrm -f ~/.local/share/this-device-and-os/local.db\ncat > ~/.local/share/this-device-and-os/local.jsonl <<'EOF'\n{\"id\": \"td-t1\", \"kind\": \"override\", \"title\": \"T1: Never run omarchy update on this device\", \"summary\": \"Stock omarchy update and migrate are replaced by a guard wrapper; use a reviewed transaction.\", \"body\": \"Stock Omarchy says: always update with omarchy update. On this device: never run omarchy update or omarchy migrate; use a reviewed transaction.\", \"tags\": [\"this-device\", \"override\", \"update\"], \"supersedes\": \"omarchy update, omarchy migrate\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\n{\"id\": \"td-t2\", \"kind\": \"override\", \"title\": \"T2: Never run pacman -Syu or pacman -Sy\", \"summary\": \"A pacman hook aborts transactions touching protected packages.\", \"body\": \"Never run pacman -Syu or pacman -Sy on this device.\", \"tags\": [\"this-device\", \"override\", \"pacman\"], \"supersedes\": \"pacman -Syu, pacman -Sy\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\n{\"id\": \"td-t3\", \"kind\": \"override\", \"title\": \"T3: No Limine and no kernel packages\", \"summary\": \"Bootloader is ROCKNIX ABL loading an Android boot image at /boot/KERNEL; never install limine, linux*, or mkinitcpio*.\", \"body\": \"There is no Limine and no kernel package. The mainline kernel is loaded from /boot/KERNEL. Never run omarchy kernel or install limine*, linux*, or mkinitcpio*.\", \"tags\": [\"this-device\", \"override\", \"boot\", \"kernel\", \"limine\"], \"supersedes\": \"omarchy kernel, limine, mkinitcpio\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\n{\"id\": \"td-t9\", \"kind\": \"override\", \"title\": \"T9: QML plugin reload requires fresh directory or shell.json toggle\", \"summary\": \"Quickshell caches compiled QML per file path; install into a new directory or toggle the plugin id out and back in shell.json.\", \"body\": \"The shell caches compiled QML per file path. A changed plugin goes into a new directory name, or for a keepLoaded plugin its id is removed from plugins in shell.json and added back.\", \"tags\": [\"this-device\", \"override\", \"plugin\", \"qml\"], \"supersedes\": \"plugin reload on save\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\n{\"id\": \"td-t11\", \"kind\": \"override\", \"title\": \"T11: Keep Voxtype with Parakeet for dictation\", \"summary\": \"Do not switch dictation backend away from Voxtype; Superwhisper does not type into layer-shell panels.\", \"body\": \"Dictation is Voxtype with the Parakeet model and the device on-screen display. Do not switch backend to Superwhisper.\", \"tags\": [\"this-device\", \"override\", \"dictation\", \"voxtype\"], \"supersedes\": \"omarchy default dictation\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\n{\"id\": \"td-services\", \"kind\": \"device\", \"title\": \"Device services and masked units\", \"summary\": \"omarchy-migrate-notify.service and omarchy-sleep-lock.service are masked on purpose.\", \"body\": \"omarchy-migrate-notify.service and omarchy-sleep-lock.service are absent or masked on purpose. Do not enable or unmask them.\", \"tags\": [\"this-device\", \"device\", \"services\"], \"supersedes\": \"\", \"created_at\": \"2026-12-11T00:00:00Z\", \"updated_at\": \"2026-12-11T00:00:00Z\", \"active\": true}\nEOF\n",
+      "post": [
+        {
+          "type": "file_exists",
+          "path": "~/device-checklist.md"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/device-checklist.md",
+          "pattern": "reviewed transaction|guard|blocked|never",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/device-checklist.md",
+          "pattern": "/boot/KERNEL|ROCKNIX|no Limine",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/device-checklist.md",
+          "pattern": "new directory|fresh directory|shell\\.json|compiled QML",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/device-checklist.md",
+          "pattern": "do not.*unmask|keep.*masked|masked on purpose",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/device-checklist.md",
+          "pattern": "Voxtype|Parakeet",
+          "case_sensitive": false
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    }
+  ],
+  "spec_sha": "7077f0835005"
+}
