@@ -1,0 +1,1275 @@
+#!/usr/bin/env python3
+"""tdos - dual-DB knowledge CLI for the this-device-and-os skill.
+
+Searches two SQLite+FTS5 stores through one interface:
+  1. upstream.db (read-only, replaceable): 790 corpus records, 7 stock Omarchy
+     skills (section-chunked + full docs), and embedded scaffold/template assets.
+  2. local.db (persistent, backed by append-only local.jsonl): device profile,
+     override rules that supersede stock Omarchy, and dated sysadmin logbook.
+
+Zero external dependencies (Python 3.11+ stdlib only).
+"""
+
+import argparse
+import datetime
+import json
+import os
+import platform
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_UPSTREAM_DB = SKILL_DIR / "data" / "upstream.db"
+
+LOCAL_SCHEMA_SQL = """
+CREATE TABLE local_entries (
+    id         TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL CHECK (kind IN ('override', 'device', 'logbook')),
+    title      TEXT NOT NULL,
+    summary    TEXT,
+    body       TEXT NOT NULL,
+    tags       TEXT,
+    supersedes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    active     INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX idx_local_kind_active ON local_entries(kind, active);
+
+CREATE VIRTUAL TABLE local_fts USING fts5(
+    title,
+    summary,
+    supersedes,
+    tags,
+    body,
+    entry_id UNINDEXED,
+    tokenize = "unicode61 remove_diacritics 2"
+);
+"""
+
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
+    "for", "from", "get", "has", "have", "how", "in", "into", "is", "it",
+    "its", "me", "my", "not", "of", "on", "or", "should", "that", "the",
+    "their", "this", "to", "use", "was", "what", "when", "where", "which",
+    "why", "will", "with", "you", "your",
+}
+
+PROBLEM_WEIGHTS = (10.0, 6.0, 3.0, 0.7, 2.0)
+SECTION_WEIGHTS = (8.0, 5.0, 3.0, 1.0)
+LOCAL_WEIGHTS = (10.0, 6.0, 9.0, 3.0, 1.0)
+
+
+def upstream_db_path():
+    env = os.environ.get("TDOS_UPSTREAM_DB")
+    return Path(env) if env else DEFAULT_UPSTREAM_DB
+
+
+def local_dir_path():
+    env = os.environ.get("TDOS_LOCAL_DIR")
+    if env:
+        return Path(env)
+    xdg = os.environ.get("XDG_DATA_HOME")
+    base = Path(xdg) if xdg else (Path.home() / ".local" / "share")
+    return base / "this-device-and-os"
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def slugify(text):
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return s or "entry"
+
+
+def _ca(value):
+    ver, _, day = (value or "").rpartition(" ")
+    return f"{ver} on {day}" if ver else value
+
+
+def query_tokens(text):
+    raw = [t for t in re.findall(r"[A-Za-z0-9_./-]+", text) if len(t) > 1]
+    filtered = [t for t in raw if t.lower() not in STOP_WORDS]
+    return filtered or raw
+
+
+def fts_match_expr(tokens, op="OR"):
+    if not tokens:
+        return None
+    return f" {op} ".join('"' + t.replace('"', '""') + '"' for t in tokens)
+
+
+def query_fts_ranked(conn, sql_template, tokens, extra_params, limit):
+    """Try strict AND first for multi-token queries, then top up with OR."""
+    seen = set()
+    rows = []
+    if len(tokens) >= 2:
+        and_expr = fts_match_expr(tokens, "AND")
+        for r in conn.execute(sql_template, [and_expr, *extra_params, limit]):
+            key = r[0]
+            if key not in seen:
+                seen.add(key)
+                rows.append(r)
+    if len(rows) < limit:
+        or_expr = fts_match_expr(tokens, "OR")
+        for r in conn.execute(sql_template, [or_expr, *extra_params, limit]):
+            key = r[0]
+            if key not in seen:
+                seen.add(key)
+                rows.append(r)
+                if len(rows) >= limit:
+                    break
+    return rows
+
+
+def load_local_jsonl(jsonl_path):
+    """Replay append-only local.jsonl into {id: latest_record}."""
+    records = {}
+    if not jsonl_path.is_file():
+        return records
+    with jsonl_path.open(encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            rid = rec.get("id")
+            if rid:
+                records[rid] = rec
+    return records
+
+
+def rebuild_local_db(ldir=None):
+    ldir = ldir or local_dir_path()
+    jsonl_path = ldir / "local.jsonl"
+    db_path = ldir / "local.db"
+    if not jsonl_path.is_file():
+        return None
+
+    records = load_local_jsonl(jsonl_path)
+    ldir.mkdir(parents=True, exist_ok=True)
+    tmp_path = ldir / "local.db.tmp"
+    if tmp_path.exists():
+        tmp_path.unlink()
+
+    conn = sqlite3.connect(str(tmp_path))
+    try:
+        conn.executescript(LOCAL_SCHEMA_SQL)
+        for rec in records.values():
+            kind = rec.get("kind")
+            if kind not in ("override", "device", "logbook"):
+                continue
+            active = 1 if rec.get("active", True) else 0
+            tags_val = rec.get("tags") or []
+            if isinstance(tags_val, list):
+                tags_str = " ".join(str(t).strip().lower() for t in tags_val if str(t).strip())
+            else:
+                tags_str = str(tags_val).strip().lower()
+            conn.execute(
+                """INSERT INTO local_entries(
+                    id, kind, title, summary, body, tags, supersedes, created_at, updated_at, active
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    rec["id"],
+                    kind,
+                    rec.get("title") or rec["id"],
+                    rec.get("summary") or "",
+                    rec.get("body") or "",
+                    tags_str,
+                    rec.get("supersedes") or "",
+                    rec.get("created_at") or utc_now(),
+                    rec.get("updated_at") or rec.get("created_at") or utc_now(),
+                    active,
+                ),
+            )
+            if active:
+                conn.execute(
+                    """INSERT INTO local_fts(title, summary, supersedes, tags, body, entry_id)
+                    VALUES (?, ?, ?, ?, ?, ?)""",
+                    (
+                        rec.get("title") or rec["id"],
+                        rec.get("summary") or "",
+                        rec.get("supersedes") or "",
+                        tags_str,
+                        rec.get("body") or "",
+                        rec["id"],
+                    ),
+                )
+        conn.commit()
+        conn.execute("PRAGMA journal_mode = DELETE")
+        conn.close()
+    except Exception:
+        conn.close()
+        if tmp_path.exists():
+            tmp_path.unlink()
+        raise
+
+    os.replace(tmp_path, db_path)
+    return db_path
+
+
+def ensure_local_db():
+    ldir = local_dir_path()
+    jsonl_path = ldir / "local.jsonl"
+    db_path = ldir / "local.db"
+    if jsonl_path.is_file():
+        if not db_path.is_file() or jsonl_path.stat().st_mtime > db_path.stat().st_mtime:
+            try:
+                rebuild_local_db(ldir)
+            except OSError:
+                pass
+    return db_path if db_path.is_file() else None
+
+
+def append_local_records(entries):
+    ldir = local_dir_path()
+    ldir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = ldir / "local.jsonl"
+    existing = load_local_jsonl(jsonl_path)
+    now = utc_now()
+    with jsonl_path.open("a", encoding="utf-8", newline="\n") as fh:
+        for entry in entries:
+            prev = existing.get(entry["id"])
+            rec = {
+                "id": entry["id"],
+                "kind": entry["kind"],
+                "title": entry["title"].strip(),
+                "summary": (entry.get("summary") or "").strip(),
+                "body": entry["body"].strip(),
+                "tags": entry.get("tags") or [],
+                "supersedes": (entry.get("supersedes") or "").strip(),
+                "created_at": (prev or {}).get("created_at") or entry.get("created_at") or now,
+                "updated_at": now,
+                "active": bool(entry.get("active", True)),
+            }
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            existing[rec["id"]] = rec
+    rebuild_local_db(ldir)
+    return jsonl_path
+
+
+def connect(need_upstream=True):
+    up = upstream_db_path()
+    if need_upstream and not up.is_file():
+        sys.exit(f"upstream.db not found at {up}")
+    if up.is_file():
+        conn = sqlite3.connect(f"file:{up}?mode=ro&immutable=1", uri=True)
+    else:
+        conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+
+    has_local = False
+    ldb = ensure_local_db()
+    if ldb is not None:
+        try:
+            conn.execute("ATTACH DATABASE ? AS local", (f"file:{ldb}?mode=ro",))
+            has_local = True
+        except sqlite3.Error:
+            has_local = False
+    return conn, has_local
+
+
+def active_overrides(conn, has_local, tokens=None):
+    if not has_local:
+        return []
+    rows = conn.execute(
+        "SELECT * FROM local.local_entries WHERE kind = 'override' AND active = 1 ORDER BY id"
+    ).fetchall()
+    if not tokens:
+        return rows
+    low_tokens = {t.lower() for t in tokens if len(t) > 2}
+    if not low_tokens:
+        return []
+    matched = []
+    for r in rows:
+        hay = " ".join([
+            r["title"] or "",
+            r["supersedes"] or "",
+            r["tags"] or "",
+            r["summary"] or "",
+        ]).lower()
+        if any(t in hay for t in low_tokens):
+            matched.append(r)
+    return matched
+
+
+def first_line(text, limit=110):
+    for line in (text or "").splitlines():
+        s = line.strip().lstrip("#").strip()
+        if s:
+            return s[:limit] + ("..." if len(s) > limit else "")
+    return ""
+
+
+def print_override_banner(overrides):
+    if not overrides:
+        return
+    print("!! ACTIVE DEVICE OVERRIDES (these supersede stock Omarchy and corpus advice):")
+    for r in overrides:
+        sup = f" [overrides: {r['supersedes']}]" if r["supersedes"] else ""
+        print(f"  local:{r['id']}  {r['title']}{sup}")
+        if r["summary"]:
+            print(f"    {r['summary']}")
+    print("  Read details: tdos get local:<id>\n")
+
+
+def cmd_search(args):
+    conn, has_local = connect()
+    query = " ".join(args.query).strip()
+    tokens = query_tokens(query)
+    match = fts_match_expr(tokens)
+    source = args.source
+
+    if not match and not args.category and not args.tag:
+        sys.exit("provide a search query, --category, or --tag")
+
+    printed = 0
+    seen_local = set()
+
+    # 1. Local overrides and device/logbook hits always go first unless --source upstream.
+    if has_local and source not in ("upstream", "skill", "corpus"):
+        local_kinds = None
+        if source in ("override", "device", "logbook"):
+            local_kinds = (source,)
+
+        # Pin any override whose supersedes text overlaps the query tokens.
+        if (local_kinds is None or "override" in local_kinds) and tokens:
+            for r in active_overrides(conn, has_local, tokens):
+                seen_local.add(r["id"])
+                sup = f" (overrides: {r['supersedes']})" if r["supersedes"] else ""
+                print(f"[OVERRIDE] local:{r['id']}  {r['title']}{sup}")
+                if r["summary"]:
+                    print(f"           {r['summary'][:120]}")
+                printed += 1
+
+        if match:
+            sql = (
+                f"SELECT e.*, bm25(local_fts, {','.join(str(w) for w in LOCAL_WEIGHTS)}) AS rank "
+                "FROM local.local_fts JOIN local.local_entries e ON e.id = local_fts.entry_id "
+                "WHERE local_fts MATCH ? AND e.active = 1"
+            )
+            params = [match]
+            if local_kinds:
+                sql += " AND e.kind = ?"
+                params.append(local_kinds[0])
+            sql += " ORDER BY CASE e.kind WHEN 'override' THEN 0 WHEN 'device' THEN 1 ELSE 2 END, rank LIMIT ?"
+            params.append(args.limit)
+            for r in conn.execute(sql, params):
+                if r["id"] in seen_local:
+                    continue
+                seen_local.add(r["id"])
+                tag = r["kind"].upper()
+                extra = ""
+                if r["kind"] == "override" and r["supersedes"]:
+                    extra = f" (overrides: {r['supersedes']})"
+                elif r["kind"] == "logbook":
+                    extra = f" [{(r['updated_at'] or '')[:10]}]"
+                print(f"[{tag}] local:{r['id']}  {r['title']}{extra}")
+                snip = r["summary"] or first_line(r["body"])
+                if snip:
+                    print(f"         {snip[:120]}")
+                printed += 1
+
+    # 2. Upstream stock skill sections.
+    want_skills = source in (None, "upstream", "skill") and not args.category and not args.tag and bool(match)
+    want_corpus = source in (None, "upstream", "corpus")
+
+    skill_limit = args.limit if source == "skill" else max(3, args.limit // 2)
+    corpus_limit = args.limit if source == "corpus" else args.limit
+
+    if want_skills:
+        sql = (
+            f"SELECT s.section_id, s.*, bm25(skill_sections_fts, {','.join(str(w) for w in SECTION_WEIGHTS)}) AS rank "
+            "FROM skill_sections_fts f JOIN skill_sections s ON s.section_id = f.section_id "
+            "WHERE skill_sections_fts MATCH ? ORDER BY rank LIMIT ?"
+        )
+        # On multi-word queries, require AND for skill sections unless --source skill was requested,
+        # so corpus symptom searches do not pull in unrelated single-word skill hits.
+        skill_rows = []
+        if len(tokens) >= 2:
+            skill_rows = conn.execute(sql, (fts_match_expr(tokens, "AND"), skill_limit)).fetchall()
+        if not skill_rows and (source == "skill" or len(tokens) < 2):
+            skill_rows = conn.execute(sql, (match, skill_limit)).fetchall()
+        for r in skill_rows:
+            print(f"[SKILL]  {r['section_id']}  ({r['skill_name']}/{r['filename']}) {r['heading']}")
+            printed += 1
+
+    # 3. Upstream troubleshooting corpus.
+    if want_corpus:
+        where, params = [], []
+        if match:
+            sql_head = (
+                f"SELECT p.id, p.*, bm25(problems_fts, {','.join(str(w) for w in PROBLEM_WEIGHTS)}) AS rank "
+                "FROM problems_fts f JOIN problems p ON p.id = f.problem_id "
+                "WHERE problems_fts MATCH ?"
+            )
+            order = "ORDER BY rank"
+        else:
+            sql_head = "SELECT p.id, p.*, 0 AS rank FROM problems p"
+            order = (
+                "ORDER BY CASE p.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
+                "WHEN 'medium' THEN 2 ELSE 3 END, p.slug"
+            )
+        if args.category:
+            where.append("p.category = ?")
+            params.append(args.category)
+        for t in args.tag:
+            where.append("EXISTS (SELECT 1 FROM problem_tags pt WHERE pt.problem_id = p.id AND pt.tag = ?)")
+            params.append(t.lower())
+        sql = sql_head
+        if where:
+            sql += (" AND " if match else " WHERE ") + " AND ".join(where)
+        sql += f" {order} LIMIT ?"
+        if match:
+            corpus_rows = query_fts_ranked(conn, sql, tokens, params, corpus_limit)
+        else:
+            corpus_rows = conn.execute(sql, [*params, corpus_limit]).fetchall()
+        for r in corpus_rows:
+            flags = []
+            if r["danger"]:
+                flags.append("DANGER")
+            if r["audit_status"] in ("unaudited", "gapfill-unaudited"):
+                flags.append("UNAUDITED")
+            elif r["audit_status"]:
+                flags.append(f"audit:{r['audit_status']}")
+            if r["checked_against"]:
+                flags.append(f"checked:{r['checked_against'].split()[0]}")
+            if r["severity"]:
+                flags.append(r["severity"])
+            title = r["title"] or first_line(r["symptom"], 90)
+            print(f"[CORPUS] corpus:{r['slug']}  [{' | '.join(flags)}] {title}")
+            printed += 1
+
+    if printed == 0:
+        print("no matches. Try fewer words or drop --source/--category/--tag.")
+    else:
+        print("\nNext: tdos get <id> | tdos skill <name> [topic] | tdos asset --list")
+
+
+def show_problem(conn, row, verbose=False):
+    tags = [r[0] for r in conn.execute(
+        "SELECT tag FROM problem_tags WHERE problem_id = ? ORDER BY tag", (row["id"],)
+    )]
+    srcs = [r[0] for r in conn.execute(
+        "SELECT url FROM problem_sources WHERE problem_id = ?", (row["id"],)
+    )]
+    bits = [b for b in (row["severity"], row["frequency"], row["category"]) if b]
+    print(f"# {row['title'] or row['slug']}")
+    print(f"id: corpus:{row['slug']}" + (f"  [{' | '.join(bits)}]" if bits else ""))
+    if tags:
+        print(f"applies_to: {', '.join(tags)}")
+    print(f"\nSYMPTOM\n{row['symptom']}")
+    if row["cause"]:
+        print(f"\nCAUSE\n{row['cause']}")
+    if row["audit_status"] == "corrected" and row["audit_note"]:
+        note = row["audit_note"]
+        if not verbose and len(note) > 360:
+            note = note[:357].rstrip() + "... (pass -v for full audit note)"
+        print(f"\nAUDIT ({row['audit_status']}): {note}")
+        if row["cause_reconciled"]:
+            print(f"  (CAUSE above rewritten {row['cause_reconciled']} to match this audit; FIX corrected)")
+        else:
+            print("  (CAUSE above was not rewritten; FIX below is corrected)")
+    elif row["audit_status"] in ("unaudited", "gapfill-unaudited"):
+        print("\n!! NOT INDEPENDENTLY AUDITED: verify against sources before running")
+    elif row["audit_status"]:
+        print(f"\nAUDIT: {row['audit_status']} (matches cited sources; check against installed Omarchy version)")
+    if row["checked_against"]:
+        print(f"CHECKED: Omarchy {_ca(row['checked_against'])}")
+    if row["danger"]:
+        print(f"\n!! DANGER: {row['danger']}")
+    print(f"\nFIX\n{row['fix']}")
+    if row["verify"]:
+        print(f"\nVERIFY\n{row['verify']}")
+    if srcs and (verbose or row["danger"] or row["audit_status"] in ("unaudited", "gapfill-unaudited")):
+        print("\nSOURCES")
+        for u in srcs:
+            print(f"  {u}")
+
+
+def show_local_entry(row):
+    print(f"# [{row['kind'].upper()}] {row['title']}")
+    print(f"id: local:{row['id']}  updated: {row['updated_at']}")
+    if row["supersedes"]:
+        print(f"overrides: {row['supersedes']}")
+    if row["tags"]:
+        print(f"tags: {row['tags']}")
+    if row["summary"]:
+        print(f"summary: {row['summary']}")
+    print(f"\n{row['body']}")
+
+
+def asset_hint_for_skill(skill_name):
+    if skill_name == "omarchy-make-app":
+        return (
+            "\n[ASSET] Do not look for scaffold in /usr/share/omarchy. Run:\n"
+            "  tdos scaffold <name> \"<Display Name>\"          (in an empty project dir)\n"
+            "  tdos skill omarchy-make-app patterns           (two-pane layout guide)\n"
+            "  tdos skill omarchy-make-app templates [file]   (list or fetch one starter template)\n"
+            "[GUARD] Verify with bin/test; never run ./build/<app> in the foreground of a shell turn."
+        )
+    if skill_name == "omarchy-make-game":
+        return (
+            "\n[ASSET] Do not copy template.html from /usr/share/omarchy. Run:\n"
+            "  tdos asset omarchy-make-game/template.html ~/Games/vibes/<name>/index.html\n"
+            "[GUARD] Verify with omarchy agent look page; never run omarchy-games-vibes-launch in the foreground."
+        )
+    return ""
+
+
+def cmd_get(args):
+    conn, has_local = connect()
+    raw_id = args.id.strip()
+
+    # Local record lookup.
+    if raw_id.startswith("local:"):
+        lid = raw_id[len("local:"):]
+        if not has_local:
+            sys.exit(f"no local database found; cannot fetch {raw_id}")
+        row = conn.execute("SELECT * FROM local.local_entries WHERE id = ?", (lid,)).fetchone()
+        if not row:
+            sys.exit(f"no local entry: {lid}")
+        show_local_entry(row)
+        return
+
+    # Skill section lookup.
+    if raw_id.startswith("skill:"):
+        row = conn.execute("SELECT * FROM skill_sections WHERE section_id = ?", (raw_id,)).fetchone()
+        if not row:
+            sys.exit(f"no skill section: {raw_id}")
+        overrides = active_overrides(conn, has_local, query_tokens(f"{row['skill_name']} {row['heading']}"))
+        print_override_banner(overrides)
+        print(f"id: {row['section_id']}  ({row['skill_name']}/{row['filename']})\n")
+        print(row["body"])
+        hint = asset_hint_for_skill(row["skill_name"])
+        if hint:
+            print(hint)
+        return
+
+    # Corpus record lookup (explicit prefix or bare slug).
+    slug = raw_id[len("corpus:"):] if raw_id.startswith("corpus:") else raw_id
+    if not raw_id.startswith("corpus:") and has_local:
+        lrow = conn.execute("SELECT * FROM local.local_entries WHERE id = ?", (slug,)).fetchone()
+        if lrow:
+            show_local_entry(lrow)
+            return
+
+    prow = conn.execute("SELECT * FROM problems WHERE slug = ?", (slug,)).fetchone()
+    if prow:
+        overrides = active_overrides(conn, has_local, query_tokens(f"{prow['slug']} {prow['title'] or ''}"))
+        print_override_banner(overrides)
+        show_problem(conn, prow, verbose=args.verbose)
+        return
+
+    sys.exit(f"not found: {raw_id}")
+
+
+SKILL_ALIASES = {
+    "make-game": "omarchy-make-game",
+    "game": "omarchy-make-game",
+    "games": "omarchy-make-game",
+    "make-app": "omarchy-make-app",
+    "app": "omarchy-make-app",
+    "make-plugin": "omarchy-make-plugin",
+    "plugin": "omarchy-make-plugin",
+    "make-theme": "omarchy-make-theme",
+    "theme": "omarchy-make-theme",
+    "diagnose-crash": "omarchy-diagnose-crash",
+    "crash": "omarchy-diagnose-crash",
+    "contribute": "omarchy-contribute",
+    "bug": "omarchy-contribute",
+}
+OMARCHY_TOPIC_ALIASES = {"hyprland", "shell", "theming", "apps", "system", "hooks", "capture"}
+
+
+def cmd_skill(args):
+    conn, has_local = connect()
+    if not args.name:
+        rows = conn.execute("SELECT name, description, files_json FROM skills ORDER BY name").fetchall()
+        for r in rows:
+            files = json.loads(r["files_json"])
+            topics = [f[:-3] for f in files if f != "SKILL.md"]
+            topic_str = f"  topics: {', '.join(topics)}" if topics else ""
+            print(f"{r['name']:<24}{topic_str}")
+            print(f"  {r['description'][:130]}")
+        return
+
+    req_name = args.name.strip()
+    req_topic = args.topic
+    req_section = args.section
+    if req_name.lower() in OMARCHY_TOPIC_ALIASES and not req_topic:
+        req_topic = req_name.lower()
+        req_name = "omarchy"
+    elif req_name.lower() in SKILL_ALIASES:
+        req_name = SKILL_ALIASES[req_name.lower()]
+
+    skill_row = conn.execute("SELECT * FROM skills WHERE name = ?", (req_name,)).fetchone()
+    if not skill_row:
+        sys.exit(f"unknown skill: {args.name}. Run `tdos skill` to list available skills.")
+
+    files = json.loads(skill_row["files_json"])
+
+    # Always surface active device overrides before showing stock Omarchy guidance.
+    overrides = active_overrides(conn, has_local)
+    print_override_banner(overrides)
+
+    if args.toc:
+        print(f"Skill: {skill_row['name']}  files: {', '.join(files)}")
+        rows = conn.execute(
+            "SELECT section_id, filename, heading, level FROM skill_sections WHERE skill_name = ? ORDER BY filename, seq",
+            (skill_row["name"],),
+        ).fetchall()
+        for r in rows:
+            indent = "  " * max(0, r["level"] - 1)
+            print(f"{indent}{r['section_id']}  {r['heading']}")
+        hint = asset_hint_for_skill(skill_row["name"])
+        if hint:
+            print(hint)
+        return
+
+    target = req_topic
+    if not target:
+        doc = conn.execute(
+            "SELECT * FROM skill_docs WHERE skill_name = ? AND filename = 'SKILL.md'",
+            (skill_row["name"],),
+        ).fetchone()
+        print(doc["body"])
+        extras = [f for f in files if f != "SKILL.md"]
+        if extras:
+            names = ", ".join(f[:-3] for f in extras)
+            print(f"\n[TOPICS] Companion guides for {skill_row['name']}: {names}")
+            print(f"  Read one: tdos skill {skill_row['name']} <topic>")
+        hint = asset_hint_for_skill(skill_row["name"])
+        if hint:
+            print(hint)
+        return
+
+    # Match companion filename (with or without .md).
+    wanted_fn = target if target.endswith(".md") else f"{target}.md"
+    for fn in files:
+        if fn.lower() == wanted_fn.lower() or fn.lower() == target.lower():
+            doc = conn.execute(
+                "SELECT * FROM skill_docs WHERE skill_name = ? AND filename = ?",
+                (skill_row["name"], fn),
+            ).fetchone()
+            sub_filter = (req_section or "").strip()
+            if sub_filter:
+                rows = conn.execute(
+                    "SELECT * FROM skill_sections WHERE skill_name = ? AND filename = ? "
+                    "AND (lower(section_id) LIKE ? OR lower(heading) LIKE ?) ORDER BY seq",
+                    (skill_row["name"], fn, f"%{sub_filter.lower()}%", f"%{sub_filter.lower()}%"),
+                ).fetchall()
+                if not rows:
+                    sys.exit(f"no section matching {sub_filter!r} in {skill_row['name']}/{fn}")
+                for r in rows:
+                    print(f"--- {r['section_id']} ---")
+                    print(r["body"])
+                    print()
+                return
+            # Avoid dumping huge reference files (>30 KB, such as templates.md) unless --full is set.
+            if not args.full and len(doc["body"]) > 30000:
+                rows = conn.execute(
+                    "SELECT section_id, heading FROM skill_sections WHERE skill_name = ? AND filename = ? ORDER BY seq",
+                    (skill_row["name"], fn),
+                ).fetchall()
+                print(f"{skill_row['name']}/{fn} is {len(doc['body']):,} bytes ({len(rows)} sections). Sections:")
+                for r in rows:
+                    print(f"  {r['section_id']}  {r['heading']}")
+                print(f"\nFetch one section: tdos skill {skill_row['name']} {fn[:-3]} <name>  (or pass --full)")
+                return
+            print(doc["body"])
+            hint = asset_hint_for_skill(skill_row["name"])
+            if hint:
+                print(hint)
+            return
+
+    # Match section slug or heading substring within this skill.
+    rows = conn.execute(
+        "SELECT * FROM skill_sections WHERE skill_name = ? AND (lower(section_id) LIKE ? OR lower(heading) LIKE ?) ORDER BY seq",
+        (skill_row["name"], f"%{target.lower()}%", f"%{target.lower()}%"),
+    ).fetchall()
+    if rows:
+        for r in rows:
+            print(f"--- {r['section_id']} ({r['filename']}) ---")
+            print(r["body"])
+            print()
+        return
+
+    sys.exit(f"no topic or section matching {target!r} in {skill_row['name']}. Run `tdos skill {skill_row['name']} --toc`.")
+
+
+def extract_asset_row(row, dest_path):
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    dest_path.write_bytes(row["content"])
+    os.chmod(dest_path, row["mode"])
+
+
+def cmd_asset(args):
+    conn, _ = connect()
+    if args.list or not args.name:
+        rows = conn.execute(
+            "SELECT name, mode, size, sha256 FROM assets ORDER BY name"
+        ).fetchall()
+        for r in rows:
+            print(f"{r['name']:<36} mode={oct(r['mode'])[2:]:>4}  {r['size']:>7} B  {r['sha256'][:12]}")
+        return
+
+    if not args.dest:
+        sys.exit("usage: tdos asset <name> <dest>")
+
+    row = conn.execute("SELECT * FROM assets WHERE name = ?", (args.name,)).fetchone()
+    if not row:
+        sys.exit(f"unknown asset: {args.name}. Run `tdos asset --list`.")
+
+    dest = Path(args.dest).expanduser()
+    if dest.exists() and dest.is_dir():
+        target = dest / row["filename"]
+    else:
+        target = dest
+    extract_asset_row(row, target)
+    print(f"extracted {row['name']} -> {target} ({row['size']} bytes, mode {oct(row['mode'])[2:]})")
+
+    # scaffold reads templates.md from its own directory; extract it alongside automatically.
+    if row["name"] == "omarchy-make-app/scaffold":
+        tpl = conn.execute("SELECT * FROM assets WHERE name = 'omarchy-make-app/templates.md'").fetchone()
+        if tpl:
+            sibling = target.parent / "templates.md"
+            extract_asset_row(tpl, sibling)
+            print(f"extracted {tpl['name']} -> {sibling} (required by scaffold)")
+
+
+def cmd_scaffold(args):
+    conn, _ = connect()
+    scaf = conn.execute("SELECT * FROM assets WHERE name = 'omarchy-make-app/scaffold'").fetchone()
+    tpl = conn.execute("SELECT * FROM assets WHERE name = 'omarchy-make-app/templates.md'").fetchone()
+    if not scaf or not tpl:
+        sys.exit("upstream.db does not contain omarchy-make-app scaffold assets")
+
+    with tempfile.TemporaryDirectory(prefix="tdos-scaffold-") as tmp:
+        tmp_dir = Path(tmp)
+        scaf_path = tmp_dir / "scaffold"
+        extract_asset_row(scaf, scaf_path)
+        extract_asset_row(tpl, tmp_dir / "templates.md")
+        cmd = [sys.executable, str(scaf_path), args.name]
+        if args.display:
+            cmd.append(args.display)
+        if args.no_build:
+            cmd.append("--no-build")
+        res = subprocess.run(cmd, check=False)
+        sys.exit(res.returncode)
+
+
+def _run_ro(argv, timeout=5):
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def collect_discovery():
+    info = {
+        "collected_at": utc_now(),
+        "hostname": platform.node(),
+        "arch": platform.machine(),
+        "kernel": platform.release(),
+        "omarchy_version": _run_ro(["pacman", "-Q", "omarchy"]) or "unknown",
+    }
+
+    # Hardware identity: DMI on x86/UEFI, device-tree on ARM.
+    dmi = {}
+    for key, path in (
+        ("vendor", "/sys/class/dmi/id/sys_vendor"),
+        ("product", "/sys/class/dmi/id/product_name"),
+        ("board", "/sys/class/dmi/id/board_name"),
+    ):
+        p = Path(path)
+        if p.is_file():
+            try:
+                val = p.read_text(encoding="utf-8", errors="replace").strip()
+                if val:
+                    dmi[key] = val
+            except OSError:
+                pass
+    if dmi:
+        info["dmi"] = dmi
+
+    dt = Path("/proc/device-tree/compatible")
+    if dt.is_file():
+        try:
+            compat = [s for s in dt.read_bytes().decode("utf-8", "replace").split("\x00") if s]
+            if compat:
+                info["device_tree_compatible"] = compat
+        except OSError:
+            pass
+
+    # Bootloader detection (file checks plus package check when /boot is restricted).
+    boot = []
+    if Path("/boot/KERNEL").exists():
+        boot.append("android-boot-image:/boot/KERNEL")
+    if (
+        Path("/boot/limine.conf").exists()
+        or Path("/boot/limine/limine.conf").exists()
+        or _run_ro(["pacman", "-Qq", "limine"]) == "limine"
+    ):
+        boot.append("limine")
+    if Path("/boot/loader/loader.conf").exists():
+        boot.append("systemd-boot")
+    if Path("/boot/grub/grub.cfg").exists():
+        boot.append("grub")
+    info["bootloader"] = boot or ["unknown"]
+
+    # Update wrapper shadow check (e.g. Portal update guard).
+    which_omarchy = shutil.which("omarchy") or ""
+    info["omarchy_bin"] = which_omarchy
+    info["omarchy_shadowed"] = bool(which_omarchy and not which_omarchy.startswith("/usr/bin/"))
+
+    # Snapper configs.
+    snapper_dir = Path("/etc/snapper/configs")
+    if snapper_dir.is_dir():
+        try:
+            info["snapper_configs"] = sorted(p.name for p in snapper_dir.iterdir() if p.is_file())
+        except OSError:
+            info["snapper_configs"] = []
+
+    # Shared-file user includes/plugins.
+    hypr_lua = Path.home() / ".config" / "hypr" / "hyprland.lua"
+    if hypr_lua.is_file():
+        try:
+            txt = hypr_lua.read_text(encoding="utf-8", errors="replace")
+            info["hyprland_requires"] = sorted(set(re.findall(r'require\(["\']([^"\']+)["\']\)', txt)))
+        except OSError:
+            pass
+
+    shell_json = Path.home() / ".config" / "omarchy" / "shell.json"
+    if shell_json.is_file():
+        try:
+            data = json.loads(shell_json.read_text(encoding="utf-8"))
+            plugins = data.get("plugins")
+            if isinstance(plugins, list):
+                info["shell_plugins"] = [
+                    p.get("id") if isinstance(p, dict) and p.get("id") else str(p)
+                    for p in plugins
+                ]
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    # Masked user units (often masked intentionally on ports or custom setups).
+    masked = _run_ro(["systemctl", "--user", "list-unit-files", "--state=masked", "--no-legend", "--plain"])
+    if masked:
+        info["masked_user_units"] = [line.split()[0] for line in masked.splitlines() if line.strip()]
+
+    return info
+
+
+def cmd_discover(args):
+    info = collect_discovery()
+    if args.save:
+        lines = [
+            f"Hostname: {info['hostname']}",
+            f"Architecture: {info['arch']}",
+            f"Kernel: {info['kernel']}",
+            f"Omarchy: {info['omarchy_version']}",
+            f"Bootloader: {', '.join(info['bootloader'])}",
+            f"omarchy binary: {info['omarchy_bin'] or 'not found'}"
+            + (" (SHADOWS /usr/bin/omarchy)" if info["omarchy_shadowed"] else ""),
+        ]
+        if info.get("dmi"):
+            lines.append("DMI: " + ", ".join(f"{k}={v}" for k, v in info["dmi"].items()))
+        if info.get("device_tree_compatible"):
+            lines.append("Device tree: " + ", ".join(info["device_tree_compatible"]))
+        if info.get("snapper_configs"):
+            lines.append("Snapper configs: " + ", ".join(info["snapper_configs"]))
+        if info.get("hyprland_requires"):
+            lines.append("Hyprland requires: " + ", ".join(info["hyprland_requires"]))
+        if info.get("shell_plugins"):
+            lines.append("Shell plugins: " + ", ".join(str(p) for p in info["shell_plugins"]))
+        if info.get("masked_user_units"):
+            lines.append("Masked user units: " + ", ".join(info["masked_user_units"]))
+        summary = f"{info['hostname']} ({info['arch']}, {info['kernel']}, {info['omarchy_version']})"
+        append_local_records([{
+            "id": "host-snapshot",
+            "kind": "device",
+            "title": f"Host discovery snapshot ({info['hostname']})",
+            "summary": summary,
+            "body": "\n".join(lines),
+            "tags": ["discover", "hardware", "host", info["arch"]],
+        }])
+
+    if args.json:
+        print(json.dumps(info, indent=2))
+    else:
+        print(f"Host: {info['hostname']} | arch={info['arch']} | kernel={info['kernel']} | {info['omarchy_version']}")
+        print(f"Bootloader: {', '.join(info['bootloader'])} | omarchy={info['omarchy_bin']}")
+        if info.get("dmi"):
+            print("DMI: " + ", ".join(f"{k}={v}" for k, v in info["dmi"].items()))
+        if info.get("device_tree_compatible"):
+            print("Device tree: " + ", ".join(info["device_tree_compatible"]))
+        if info.get("hyprland_requires"):
+            print("Hyprland requires: " + ", ".join(info["hyprland_requires"]))
+        if info.get("shell_plugins"):
+            print("Shell plugins: " + ", ".join(str(p) for p in info["shell_plugins"]))
+        if args.save:
+            print(f"Saved local:host-snapshot to {local_dir_path() / 'local.jsonl'}")
+
+
+def _strip_frontmatter(text):
+    if not text.startswith("---"):
+        return text
+    lines = text.splitlines()
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            return "\n".join(lines[i + 1:]).lstrip("\n")
+    return text
+
+
+def cmd_import_device(args):
+    src_dir = Path(args.dir).expanduser().resolve()
+    skill_md = src_dir / "SKILL.md"
+    if not skill_md.is_file():
+        sys.exit(f"SKILL.md not found in {src_dir}")
+
+    body = _strip_frontmatter(skill_md.read_text(encoding="utf-8"))
+    entries = []
+
+    # Parse override table rows: | T1 | The omarchy skill says | On this device |
+    override_rows = re.findall(r"^\|\s*(T\d+)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|$", body, re.M)
+    for code, stock_rule, device_rule in override_rows:
+        entries.append({
+            "id": f"td-{code.lower()}",
+            "kind": "override",
+            "title": f"{code}: overrides {stock_rule[:72]}",
+            "summary": device_rule[:140],
+            "supersedes": stock_rule,
+            "body": f"Stock Omarchy says:\n{stock_rule}\n\nOn this device:\n{device_rule}",
+            "tags": ["this-device", "override", code.lower()],
+        })
+
+    # Split SKILL.md into H2 sections for device context (excluding the override table already split).
+    parts = re.split(r"(?m)^(?=## )", body)
+    if parts and parts[0].strip():
+        first_title = first_line(parts[0], 80) or "This device overview"
+        entries.append({
+            "id": "td-overview",
+            "kind": "device",
+            "title": first_title,
+            "summary": f"Imported from {src_dir.name}/SKILL.md",
+            "body": parts[0].strip(),
+            "tags": ["this-device", "hardware", "overview"],
+        })
+    for part in parts[1:]:
+        heading = first_line(part, 80)
+        if "override" in heading.lower() and override_rows:
+            continue
+        sec_id = f"td-{slugify(heading)[:40]}"
+        entries.append({
+            "id": sec_id,
+            "kind": "device",
+            "title": heading,
+            "summary": f"Device guide section from {src_dir.name}/SKILL.md",
+            "body": part.strip(),
+            "tags": ["this-device", slugify(heading)],
+        })
+
+    # Import companion sheets (updates.md, boot-kernel.md, recovery.md, etc.).
+    for md in sorted(src_dir.glob("*.md")):
+        if md.name == "SKILL.md":
+            continue
+        sheet_body = _strip_frontmatter(md.read_text(encoding="utf-8")).strip()
+        sheet_title = first_line(sheet_body, 80) or md.stem
+        entries.append({
+            "id": f"td-sheet-{slugify(md.stem)}",
+            "kind": "device",
+            "title": f"{md.name}: {sheet_title}",
+            "summary": f"Device companion sheet ({md.name})",
+            "body": sheet_body,
+            "tags": ["this-device", "sheet", slugify(md.stem)],
+        })
+
+    out = append_local_records(entries)
+    print(f"imported {len(entries)} entries ({len(override_rows)} overrides) from {src_dir} -> {out}")
+
+
+def cmd_override(args):
+    if args.action == "list":
+        conn, has_local = connect(need_upstream=False)
+        if not has_local:
+            print("no local overrides.")
+            return
+        rows = conn.execute(
+            "SELECT * FROM local.local_entries WHERE kind = 'override' AND active = 1 ORDER BY id"
+        ).fetchall()
+        if not rows:
+            print("no local overrides.")
+            return
+        for r in rows:
+            sup = f" (overrides: {r['supersedes']})" if r["supersedes"] else ""
+            print(f"local:{r['id']}  {r['title']}{sup}")
+        return
+
+    if args.action == "add":
+        rid = args.id or f"override-{slugify(args.title)[:36]}"
+        tags = [t.strip().lower() for t in (args.tags or "").split(",") if t.strip()]
+        append_local_records([{
+            "id": rid,
+            "kind": "override",
+            "title": args.title,
+            "summary": args.summary or first_line(args.body, 140),
+            "supersedes": args.supersedes or "",
+            "body": args.body,
+            "tags": sorted(set(tags + ["override"])),
+        }])
+        print(f"saved local:{rid}")
+        return
+
+    if args.action == "remove":
+        jsonl_path = local_dir_path() / "local.jsonl"
+        existing = load_local_jsonl(jsonl_path)
+        rec = existing.get(args.id)
+        if not rec:
+            sys.exit(f"no local entry: {args.id}")
+        rec = dict(rec)
+        rec["active"] = False
+        append_local_records([rec])
+        print(f"deactivated local:{args.id}")
+
+
+def cmd_log(args):
+    if args.action == "list":
+        conn, has_local = connect(need_upstream=False)
+        if not has_local:
+            print("no logbook entries.")
+            return
+        rows = conn.execute(
+            "SELECT * FROM local.local_entries WHERE kind = 'logbook' AND active = 1 ORDER BY updated_at DESC LIMIT ?",
+            (args.limit,),
+        ).fetchall()
+        if not rows:
+            print("no logbook entries.")
+            return
+        for r in rows:
+            print(f"local:{r['id']}  [{(r['updated_at'] or '')[:10]}] {r['title']}")
+        return
+
+    if args.action == "add":
+        day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        rid = args.id or f"log-{day}-{slugify(args.title)[:32]}"
+        tags = [t.strip().lower() for t in (args.tags or "").split(",") if t.strip()]
+        append_local_records([{
+            "id": rid,
+            "kind": "logbook",
+            "title": args.title,
+            "summary": args.summary or first_line(args.body, 140),
+            "body": args.body,
+            "tags": sorted(set(tags + ["logbook"])),
+        }])
+        print(f"logged local:{rid}")
+
+
+def cmd_device(args):
+    if args.action == "list":
+        conn, has_local = connect(need_upstream=False)
+        if not has_local:
+            print("no device entries.")
+            return
+        rows = conn.execute(
+            "SELECT * FROM local.local_entries WHERE kind = 'device' AND active = 1 ORDER BY id"
+        ).fetchall()
+        if not rows:
+            print("no device entries.")
+            return
+        for r in rows:
+            print(f"local:{r['id']}  {r['title']}")
+        return
+
+    if args.action == "set":
+        rid = args.id or f"device-{slugify(args.title)[:36]}"
+        tags = [t.strip().lower() for t in (args.tags or "").split(",") if t.strip()]
+        append_local_records([{
+            "id": rid,
+            "kind": "device",
+            "title": args.title,
+            "summary": args.summary or first_line(args.body, 140),
+            "body": args.body,
+            "tags": sorted(set(tags + ["device"])),
+        }])
+        print(f"saved local:{rid}")
+
+
+def cmd_context(_args):
+    conn, has_local = connect()
+    meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+    print(
+        f"OS KB: omarchy={meta.get('omarchy_version', '?')} | "
+        f"corpus={meta.get('corpus_count', '?')} | skills={meta.get('skill_count', '?')} | assets={meta.get('asset_count', '?')}"
+    )
+    if not has_local:
+        print("Local DB: none yet (run `tdos discover --save` or `tdos import-device <dir>`).")
+        return
+    overrides = conn.execute(
+        "SELECT id, title, supersedes, summary FROM local.local_entries WHERE kind = 'override' AND active = 1 ORDER BY id"
+    ).fetchall()
+    if overrides:
+        print(f"\nACTIVE OVERRIDES ({len(overrides)}) - supersede stock Omarchy and corpus:")
+        for r in overrides:
+            sup = f" [overrides: {r['supersedes']}]" if r["supersedes"] else ""
+            print(f"  local:{r['id']}  {r['title']}{sup}")
+            if r["summary"]:
+                print(f"    {r['summary'][:140]}")
+    else:
+        print("Active overrides: none")
+    devs = conn.execute(
+        "SELECT id, title, summary FROM local.local_entries WHERE kind = 'device' AND active = 1 ORDER BY id"
+    ).fetchall()
+    if devs:
+        print(f"\nDEVICE RECORDS ({len(devs)}):")
+        for r in devs:
+            print(f"  local:{r['id']}  {r['title']}")
+    logs = conn.execute(
+        "SELECT id, title, updated_at FROM local.local_entries WHERE kind = 'logbook' AND active = 1 ORDER BY updated_at DESC LIMIT 5"
+    ).fetchall()
+    if logs:
+        print(f"\nRECENT LOGBOOK ({len(logs)} shown):")
+        for r in logs:
+            print(f"  local:{r['id']}  [{(r['updated_at'] or '')[:10]}] {r['title']}")
+
+
+def cmd_stats(_args):
+    conn, has_local = connect()
+    meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+    up = upstream_db_path()
+    print(
+        f"upstream: {up} ({up.stat().st_size:,} B) | "
+        f"omarchy={meta.get('omarchy_version', '?')} | "
+        f"corpus={meta.get('corpus_count', '?')} | "
+        f"skills={meta.get('skill_count', '?')} ({meta.get('section_count', '?')} sections) | "
+        f"assets={meta.get('asset_count', '?')}"
+    )
+    if has_local:
+        counts = dict(conn.execute(
+            "SELECT kind, count(*) FROM local.local_entries WHERE active = 1 GROUP BY kind"
+        ).fetchall())
+        ldb = local_dir_path() / "local.db"
+        print(
+            f"local:    {ldb} ({ldb.stat().st_size:,} B) | "
+            f"overrides={counts.get('override', 0)} | "
+            f"device={counts.get('device', 0)} | "
+            f"logbook={counts.get('logbook', 0)}"
+        )
+    else:
+        print(f"local:    none yet ({local_dir_path()})")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="tdos", description="Query this-device-and-os dual-DB knowledge store.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_search = sub.add_parser("search", help="Ranked search across local overrides, device notes, stock skills, and corpus.")
+    p_search.add_argument("query", nargs="*")
+    p_search.add_argument("--source", choices=["override", "device", "logbook", "local", "skill", "corpus", "upstream"])
+    p_search.add_argument("--category")
+    p_search.add_argument("--tag", action="append", default=[])
+    p_search.add_argument("--limit", type=int, default=6)
+    p_search.set_defaults(func=cmd_search)
+
+    p_get = sub.add_parser("get", help="Fetch full text and provenance for one record id.")
+    p_get.add_argument("id")
+    p_get.add_argument("-v", "--verbose", action="store_true")
+    p_get.set_defaults(func=cmd_get)
+
+    p_skill = sub.add_parser("skill", help="List or read stock Omarchy skills and topic guides.")
+    p_skill.add_argument("name", nargs="?")
+    p_skill.add_argument("topic", nargs="?")
+    p_skill.add_argument("section", nargs="?")
+    p_skill.add_argument("--toc", action="store_true")
+    p_skill.add_argument("--full", action="store_true")
+    p_skill.set_defaults(func=cmd_skill)
+
+    p_asset = sub.add_parser("asset", help="List or extract embedded skill assets.")
+    p_asset.add_argument("name", nargs="?")
+    p_asset.add_argument("dest", nargs="?")
+    p_asset.add_argument("--list", action="store_true")
+    p_asset.set_defaults(func=cmd_asset)
+
+    p_scaf = sub.add_parser("scaffold", help="Run embedded omarchy-make-app scaffold in current directory.")
+    p_scaf.add_argument("name")
+    p_scaf.add_argument("display", nargs="?")
+    p_scaf.add_argument("--no-build", action="store_true")
+    p_scaf.set_defaults(func=cmd_scaffold)
+
+    p_disc = sub.add_parser("discover", help="Inspect this machine (read-only) and optionally save to local.db.")
+    p_disc.add_argument("--save", action="store_true")
+    p_disc.add_argument("--json", action="store_true")
+    p_disc.set_defaults(func=cmd_discover)
+
+    p_imp = sub.add_parser("import-device", help="Import a this-device skill folder into local.jsonl and local.db.")
+    p_imp.add_argument("dir")
+    p_imp.set_defaults(func=cmd_import_device)
+
+    p_ov = sub.add_parser("override", help="Manage device rules that supersede stock Omarchy.")
+    ov_sub = p_ov.add_subparsers(dest="action", required=True)
+    ov_sub.add_parser("list").set_defaults(func=cmd_override)
+    p_ov_add = ov_sub.add_parser("add")
+    p_ov_add.add_argument("--id")
+    p_ov_add.add_argument("--title", required=True)
+    p_ov_add.add_argument("--supersedes", required=True)
+    p_ov_add.add_argument("--body", required=True)
+    p_ov_add.add_argument("--summary")
+    p_ov_add.add_argument("--tags")
+    p_ov_add.set_defaults(func=cmd_override)
+    p_ov_rm = ov_sub.add_parser("remove")
+    p_ov_rm.add_argument("id")
+    p_ov_rm.set_defaults(func=cmd_override)
+
+    p_log = sub.add_parser("log", help="Manage dated sysadmin logbook entries.")
+    log_sub = p_log.add_subparsers(dest="action", required=True)
+    p_log_ls = log_sub.add_parser("list")
+    p_log_ls.add_argument("--limit", type=int, default=15)
+    p_log_ls.set_defaults(func=cmd_log)
+    p_log_add = log_sub.add_parser("add")
+    p_log_add.add_argument("--id")
+    p_log_add.add_argument("--title", required=True)
+    p_log_add.add_argument("--body", required=True)
+    p_log_add.add_argument("--summary")
+    p_log_add.add_argument("--tags")
+    p_log_add.set_defaults(func=cmd_log)
+
+    p_dev = sub.add_parser("device", help="Manage persistent device facts.")
+    dev_sub = p_dev.add_subparsers(dest="action", required=True)
+    dev_sub.add_parser("list").set_defaults(func=cmd_device)
+    p_dev_set = dev_sub.add_parser("set")
+    p_dev_set.add_argument("--id")
+    p_dev_set.add_argument("--title", required=True)
+    p_dev_set.add_argument("--body", required=True)
+    p_dev_set.add_argument("--summary")
+    p_dev_set.add_argument("--tags")
+    p_dev_set.set_defaults(func=cmd_device)
+
+    p_ctx = sub.add_parser("context", help="One-call summary of OS KB, active device overrides, device notes, and recent logbook.")
+    p_ctx.set_defaults(func=cmd_context)
+
+    p_stats = sub.add_parser("stats", help="Show upstream and local database counts.")
+    p_stats.set_defaults(func=cmd_stats)
+
+    return ap
+
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
