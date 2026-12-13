@@ -3,6 +3,9 @@
 research/data/problems.db
 research/data/problems.db-shm
 research/data/problems.db-wal
+opinionated-omarchy/this-device-and-os/data/upstream.db
+opinionated-omarchy/this-device-and-os/data/upstream.db-shm
+opinionated-omarchy/this-device-and-os/data/upstream.db-wal
 
 # Python
 __pycache__/
