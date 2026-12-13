@@ -77,7 +77,7 @@ scan ran it bare against all 14 tool-capable models ([MODELS.md](MODELS.md)).
 
 Three things keep the numbers honest:
 
-- **Control benches.** Six of the nineteen (`linux-disk-full`, `linux-runaway-process`,
+- **Control benches.** Six of the 24 (`linux-disk-full`, `linux-runaway-process`,
   `linux-boot-partition-full`, `linux-pacman-keyring`, and `linux-agentic-triage` plus
   `linux-agentic-deep-triage` for the agentic lane) are general Linux that the skill says
   nothing about. A bare model should already score well and the skill should barely
@@ -126,11 +126,16 @@ Both forms ship, so the difference is measurable:
 | --- | --- |
 | `skill:omarchy` | `SKILL.md` only, comparable with the nexus1 baseline |
 | `skill:omarchy-full` | `SKILL.md` + all six topic guides |
+| `skill:this-device-and-os` | router `SKILL.md` plus SHA-pinned assets (`scripts/tdos` and `data/upstream.db`) |
 
-Running one against the other answers "what are the topic guides actually worth?"
+Running one against the other answers "what are the topic guides actually worth?" and
+"does a single SQLite-backed router skill beat seven stock skills?"
 
-The bundles are mounted read-only from this repo: `../omarchy` and `../diagnose-crash`,
-the real skills rather than copies. Editing them changes the next run.
+The bundles are mounted read-only from this repo: `../omarchy`, `../diagnose-crash`, and
+`../opinionated-omarchy`, the real skills rather than copies. `skills.yaml` supports an optional
+`assets:` list whose bytes are hashed into the bundle SHA, delivered as binary files with mode
+`755` for `#!` scripts, and cached on the VM by `.bundle_sha`. Editing any file or asset moves
+the bundle SHA for the next run.
 
 ## Checks
 
@@ -252,8 +257,8 @@ MODELS.md     which local models can drive the agentic lane, and why most cannot
 ZEN.md        the cloud gateway, and the ways a run against it silently corrupts
 RESULTS.md    every published figure; rendered onto the public site
 results/      the tracked export of the results DB; the only derived artefact that is
-benches/      19 specs: 6 Omarchy chat + 5 Omarchy agentic, 6 controls (2 of them
-              agentic), gauntlet, crash. A twentieth file, preflight-canary, tests
+benches/      24 specs: 6 Omarchy chat + 10 Omarchy agentic, 6 controls (2 of them
+              agentic), gauntlet, crash. A twenty-fifth file, preflight-canary, tests
               the setup and measures nothing
   CLAUDE.md   the bench-spec schema -- read this before writing or editing a bench
 skills.yaml   skill bundle manifest
@@ -402,9 +407,12 @@ How it differs from a headless agentic case:
 - **`stock` is the release as shipped.** It delivers no bundle and leaves the harness's own
   skill discovery on, so the agent sees whatever skills the VM's Omarchy release installed,
   seven on 4.6.0. Each case records the release, the skill names and a hash of the skill files.
-  `none` passes `--no-skills` and also mounts an empty tmpfs over
-  `/usr/share/omarchy/default/agents/skills` for the case, because in run 105 a no-skills
-  session read a stock skill from disk with `cat`.
+  `none` and custom `skill:*` variants pass `--no-skills` (or `--skill <bundle>`) and mount an
+  empty tmpfs (`HIDE_STOCK`) over `/usr/share/omarchy/default/agents/skills` for the case,
+  because in run 105 a no-skills session read a stock skill from disk with `cat`. The runner
+  always unmounts `HIDE_STOCK` (`SHOW_STOCK`) before `vmchecks.run_post()` runs, because
+  `omarchy-settings 4.6.0-1` owns that directory and leaving the tmpfs mounted causes
+  `sudo pacman -Qkk omarchy-settings` to fail falsely during grading.
 - **The typing is checked.** The prompt reaches `wtype` as one argument read from a file on the
   VM, the window is found by its app id, and focus is checked before the text and again before
   Return. The runner then compares the prompt with the user message the harness recorded. A
@@ -427,7 +435,10 @@ Return, so when the last VM arrives the Returns are sent within a few millisecon
 other. The next variant starts only when every VM has finished, so a faster model waits for the
 slower one. Runs 212 to 219 on 2026-12-06 were the first: Inkling 2 Mini IQ3_S on test3, served
 from a rented cloud RTX 3090, against Qwen4 on test4, served from the workstation's card.
-[MODELS.md](MODELS.md) describes both.
+Since 2026-12-12 `SB_VM_OPENAI_PORTS` also lets `params.together` run the **same model** across
+two distinct server ports with disjoint variants (runs 220 to 236: `stock` on test3 via RunPod
+RTX 3090 on `:8082` against `skill:this-device-and-os` on test4 via the workstation's RTX 3090
+on `:8081`). [MODELS.md](MODELS.md) describes the local models.
 
 <!-- figure: skillbench-typed-cases -->
 

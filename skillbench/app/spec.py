@@ -145,6 +145,13 @@ def list_skills():
     return out
 
 
+def _safe_asset(rel_path, skill_name):
+    parts = [p for p in (rel_path or "").split("/") if p]
+    if not parts or rel_path.startswith("/") or any(p in (".", "..") or p.startswith(".") for p in parts):
+        raise SpecError(f"skill {skill_name!r} declares unsafe asset {rel_path!r}")
+    return "/".join(parts)
+
+
 def load_skill(name):
     """-> (body, sha, [filenames]). Files are concatenated in manifest order."""
     _safe(name, "skill")
@@ -163,7 +170,30 @@ def load_skill(name):
             parts.append(_strip_frontmatter(fh.read()).strip())
         used.append(fn)
     body = "\n\n".join(parts)
-    return body, _sha(body), used
+    assets = entry.get("assets") or []
+    routers = entry.get("routers") or []
+    if not assets and not routers:
+        return body, _sha(body), used
+
+    h = hashlib.sha256(body.encode("utf-8"))
+    for rel in assets:
+        clean = _safe_asset(rel, name)
+        path = os.path.join(root, clean)
+        if not os.path.isfile(path):
+            raise SpecError(f"skill {name!r} is missing asset {clean!r}")
+        h.update(b"\0" + clean.encode("utf-8") + b"\0")
+        with open(path, "rb") as fh:
+            h.update(fh.read())
+    routers_root = entry.get("routers_root") or root
+    for rel in routers:
+        clean = _safe_asset(rel, name)
+        path = os.path.join(routers_root, clean)
+        if not os.path.isfile(path):
+            raise SpecError(f"skill {name!r} is missing router {clean!r}")
+        h.update(b"\0router:" + clean.encode("utf-8") + b"\0")
+        with open(path, "rb") as fh:
+            h.update(fh.read())
+    return body, h.hexdigest()[:12], used
 
 
 # ---------------------------------------------------------------- variants
@@ -208,12 +238,24 @@ def skill_files_for(variant):
     for n in names:
         _, sha, used = load_skill(n)
         revs[n] = sha
-        root = _manifest()[n]["root"]
+        entry = _manifest()[n]
+        root = entry["root"]
+        routers = entry.get("routers") or []
+        routers_root = entry.get("routers_root") or root
+        # Prefix with the skill name when multiple skills share the delivery dir (including
+        # a skill with sibling router stubs) so pi discovers every subdirectory's SKILL.md.
+        nested = len(names) > 1 or bool(routers)
         for fn in used:
             with open(os.path.join(root, fn), encoding="utf-8") as fh:
-                # Prefix with the skill name so two bundles in one variant cannot
-                # collide on a shared filename (both ship a SKILL.md).
-                files.append((f"{n}/{fn}" if len(names) > 1 else fn, fh.read()))
+                files.append((f"{n}/{fn}" if nested else fn, fh.read()))
+        for rel in entry.get("assets") or []:
+            clean = _safe_asset(rel, n)
+            with open(os.path.join(root, clean), "rb") as fh:
+                files.append((f"{n}/{clean}" if nested else clean, fh.read()))
+        for rel in routers:
+            clean = _safe_asset(rel, n)
+            with open(os.path.join(routers_root, clean), encoding="utf-8") as fh:
+                files.append((clean, fh.read()))
     return files, revs
 
 

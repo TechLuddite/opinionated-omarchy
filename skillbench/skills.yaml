@@ -22,3 +22,15 @@ skills:
   diagnose-crash-full:
     root: /skills/diagnose-crash
     files: [SKILL.md, reporting.md]
+  this-device-and-os:
+    root: /skills/this-device-and-os
+    files: [SKILL.md]
+    assets: [scripts/tdos, data/upstream.db]
+    routers_root: /skills/tdos-routers
+    routers:
+      - omarchy-make-game/SKILL.md
+      - omarchy-make-app/SKILL.md
+      - omarchy-make-plugin/SKILL.md
+      - omarchy-make-theme/SKILL.md
+      - omarchy-diagnose-crash/SKILL.md
+      - omarchy-contribute/SKILL.md

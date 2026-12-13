@@ -14,5 +14,6 @@ exec docker run --rm \
   -v "$PWD/results:/app/results:ro" \
   -v "$PWD/../omarchy:/skills/omarchy:ro" \
   -v "$PWD/../diagnose-crash:/skills/diagnose-crash:ro" \
+  -v "$PWD/../opinionated-omarchy/this-device-and-os:/skills/this-device-and-os:ro" \
   -w /app --entrypoint sh opinionated-omarchy/skillbench \
   -c "pip install --quiet --disable-pip-version-check pytest >/dev/null && python -m pytest tests -q -p no:cacheprovider"

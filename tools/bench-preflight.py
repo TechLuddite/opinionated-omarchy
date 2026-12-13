@@ -75,16 +75,20 @@ def parse_pairs(raw):
 
 
 def parse_vms(env):
-    """[{name, n, host, agent, variant, model, llm_host}] from SB_VMS and its companions."""
+    """[{name, n, host, agent, variant, model, llm_host, llm_port}] from SB_VMS and its companions."""
     models = parse_pairs(env.get("SB_VM_MODELS", ""))
     hosts = parse_pairs(env.get("SB_VM_OLLAMA_HOSTS", ""))
+    ports = parse_pairs(env.get("SB_VM_OPENAI_PORTS", ""))
+    openai_models = parse_openai_models(env)
     out = []
     for name, rest in parse_pairs(env.get("SB_VMS", "")).items():
         host, _, arm = rest.partition(":")
         agent, _, variant = arm.partition(":")
+        model = models.get(name)
+        port = ports.get(name) or str(openai_models.get(model, (8081, 0))[0])
         out.append({"name": name, "n": re.sub(r"\D", "", name), "host": host, "agent": agent,
-                    "variant": variant, "model": models.get(name),
-                    "llm_host": hosts.get(name, "192.168.122.1")})
+                    "variant": variant, "model": model,
+                    "llm_host": hosts.get(name, "192.168.122.1"), "llm_port": int(port)})
     return out
 
 
@@ -381,7 +385,7 @@ def host_checks(env, vms, want_model, speed=True):
         add(False, "container", "", "cannot inspect the container (sudo -n docker exec failed)", level=WARN)
     else:
         inside = dict(line.split("=", 1) for line in out.splitlines() if line.startswith("SB_"))
-        stale = [k for k in ("SB_VMS", "SB_VM_MODELS", "SB_OPENAI_MODELS", "SB_VM_OLLAMA_HOSTS", "SB_TYPED_SKIP_TASKS")
+        stale = [k for k in ("SB_VMS", "SB_VM_MODELS", "SB_VM_OPENAI_PORTS", "SB_OPENAI_MODELS", "SB_VM_OLLAMA_HOSTS", "SB_TYPED_SKIP_TASKS")
                  if inside.get(k, "") != env.get(k, "")]
         add(not stale, "container-env", "container environment matches compose.yaml",
             f"the container was started before compose.yaml changed {', '.join(stale)}", "container")
@@ -629,7 +633,8 @@ def apply_vm_fixes(vm, fixes, themes):
 
 def probe_all(vms):
     def one(vm):
-        rc, out = ssh(vm["host"], PROBE.replace("@LLM@", f"{vm['llm_host']}:8081"), timeout=90)
+        port = vm.get("llm_port", 8081)
+        rc, out = ssh(vm["host"], PROBE.replace("@LLM@", f"{vm['llm_host']}:{port}"), timeout=90)
         return vm["name"], (parse_probe(out) if rc == 0 else None)
     with cf.ThreadPoolExecutor(len(vms) or 1) as ex:
         return dict(ex.map(one, vms))

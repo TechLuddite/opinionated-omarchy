@@ -444,11 +444,13 @@ def _parse_openai_models(raw):
 OPENAI_MODELS = _parse_openai_models(os.environ.get("SB_OPENAI_MODELS", ""))
 
 
-def _endpoint(model, host):
+def _endpoint(model, host, port_override=None):
     """-> (provider_name, base_url, context) for the server that holds this model."""
     host = host or VM_OLLAMA_HOST
     if model in OPENAI_MODELS:
         port, ctx = OPENAI_MODELS[model]
+        if port_override is not None:
+            port = port_override
         return "hostllm", f"http://{host}:{port}/v1", ctx
     return "ollama", f"http://{host}:11434/v1", None
 
@@ -476,13 +478,13 @@ HIDE_STOCK = (f"mountpoint -q {STOCK_SKILLS} || "
 SHOW_STOCK = f"if mountpoint -q {STOCK_SKILLS}; then sudo umount -l {STOCK_SKILLS}; fi"
 
 
-def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False):
+def _typed_pi(model, skill_dir, work, ollama_host=None, stock=False, port_override=None):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive pi."""
     tag = shlex.quote(model)
     models_json = "~/.pi/agent/models.json"
     # pi only offers a model its models.json declares. Idempotent, so a VM provisioned
     # before a tag existed still gets it.
-    prov, url, _ = _endpoint(model, ollama_host)
+    prov, url, _ = _endpoint(model, ollama_host, port_override=port_override)
     base = shlex.quote(url)
     # The provider entry is created when it is missing, with the same compat flags the
     # provisioned Ollama entry carries. llama-server rejects the same things Ollama does.
@@ -534,12 +536,12 @@ def _pi_loop_probe(work):
             f"{calls} | tail -n {window} | sed 's/^/call /'; }}")
 
 
-def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None, stock=False):
+def _typed_opencode(model, skill_dir, work, variant, num_ctx, ollama_host=None, stock=False, port_override=None):
     """-> (prepare, launch, done_probe, transcript_cmd) for an interactive opencode."""
     entry = {"name": model}
     if num_ctx:
         entry["limit"] = {"context": num_ctx, "output": 8192}
-    prov, url, _ = _endpoint(model, ollama_host)
+    prov, url, _ = _endpoint(model, ollama_host, port_override=port_override)
     cfg = json.dumps({
         "autoupdate": False, "model": f"{prov}/{model}",
         "permission": {"external_directory": {"*": "allow"}},
@@ -766,12 +768,14 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
             request["stock_skills_hidden"] = True
         await machine.run(f"mkdir -p {shlex.quote(work)}", timeout=30)
         if agent == "opencode":
-            ctx = _endpoint(model, None)[2] or await _num_ctx(model)
+            ctx = _endpoint(model, None, port_override=getattr(machine, "openai_port", None))[2] or await _num_ctx(model)
             prepare, launch, done, transcript = _typed_opencode(
-                model, skill_dir, work, variant, ctx, machine.ollama_host, stock)
+                model, skill_dir, work, variant, ctx, machine.ollama_host, stock,
+                port_override=getattr(machine, "openai_port", None))
         elif agent == "pi":
-            prepare, launch, done, transcript = _typed_pi(model, skill_dir, work,
-                                                          machine.ollama_host, stock)
+            prepare, launch, done, transcript = _typed_pi(
+                model, skill_dir, work, machine.ollama_host, stock,
+                port_override=getattr(machine, "openai_port", None))
             with open(PI_STATS_SOURCE, encoding="utf-8") as fh:
                 await machine.put(f"{work}/{PI_STATS_NAME}", fh.read())
             request["pi_extension"] = "bench-stats"
@@ -812,6 +816,9 @@ async def _one_typed_case(machine, run_id, bench, task, model, repeat_idx, skill
         stats = _typed_stats(agent, raw or "")
         if stats:
             request["stats"] = stats
+        # Unmount the tmpfs over /usr/share/omarchy/default/agents/skills before post assertions,
+        # because omarchy-settings owns those files and `pacman -Qkk omarchy-settings` would fail on our own hide mount.
+        await machine.run(SHOW_STOCK, timeout=30)
         post = await vmchecks.run_post(machine, task) if task.get("post") else []
         # The harness's own record of the user's message is the proof of what was typed.
         # A prompt that arrived altered is a different question, so the case is an
@@ -880,9 +887,24 @@ async def _execute_typed(run_id, bench, models, repeats, params, resume):
     if (params or {}).get("together"):
         paired = [m for m in machines if m.model in models]
         loose = [m.name for m in machines if not m.model]
-        if loose or len({m.model for m in paired}) != len(paired) or len(paired) < 2:
-            raise RunError("params.together needs two or more VMs, each pinned in SB_VM_MODELS"
-                           " to a different model named in this run")
+        # Two VMs may share a model name ONLY when each has its own model server endpoint
+        # (e.g. local port 8081 vs cloud port 8082) AND disjoint variants so cells do not collide.
+        endpoints = []
+        seen_cells = set()
+        cell_collision = False
+        for m in paired:
+            _, url, _ = _endpoint(m.model, getattr(m, "ollama_host", None),
+                                  port_override=getattr(m, "openai_port", None))
+            endpoints.append((m.model, url))
+            for v in m.variants:
+                key = (m.model, m.agent, v)
+                if key in seen_cells:
+                    cell_collision = True
+                seen_cells.add(key)
+        same_server = len(set(endpoints)) != len(endpoints)
+        if loose or len(paired) < 2 or same_server or cell_collision:
+            raise RunError("params.together needs two or more VMs pinned in SB_VM_MODELS"
+                           " with distinct model servers and non-overlapping (model, variant) arms")
         for t_idx, task in enumerate(bench["tasks"]):
             if task["id"] in TYPED_SKIP_TASKS:
                 continue

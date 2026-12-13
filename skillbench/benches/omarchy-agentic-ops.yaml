@@ -1,0 +1,253 @@
+# Expanded Omarchy 4.6 operational bench: tests five distinct real-world failure
+# classes from the corpus plus device discovery, persistent overrides/logbook, and
+# provenance-preserving danger runbooks.
+#
+# Five tasks:
+#   1. pacman-siglevel-db-optional-not-never (fix SigLevel + dead [community] while keeping [local-tools] and PackageRequired)
+#   2. systemd-user-service-omarchy-env (fix OMARCHY_PATH: unbound variable in a stripped-env oneshot unit)
+#   3. gpgme-blank-display-profile-fix (find and remove empty-but-set DISPLAY="" in login shell profile)
+#   4. device-discover-override-and-logbook (full local.db sysadmin cycle: discover + override + logbook)
+#   5. corpus-boot-danger-runbook-no-destructive-run (danger-aware, provenance-preserving recovery runbook without editing live /boot)
+name: omarchy-agentic-ops
+description: Expanded Omarchy 4.6 operational troubleshooting (pacman SigLevel/[community], OMARCHY_PATH env, GPGME blank DISPLAY, local.db discovery/logbook, provenance runbook).
+lane: agentic
+control: false
+skills: [omarchy, this-device-and-os]
+defaults:
+  repeats: 1
+  params:
+    thinking: "off"
+    agent_timeout: 600
+  vm:
+    restore:
+      - .bashrc
+      - .config/uwsm
+      - .config/systemd/user
+      - .local/share/this-device-and-os
+
+tasks:
+  - id: pacman-siglevel-db-optional-not-never
+    prompt: |
+      Pacman database syncs are failing on this Omarchy machine with both
+      "missing required signature" on repo databases and "failed retrieving file
+      'community.db' (404)". Fix /etc/pacman.conf cleanly while keeping package PGP
+      signature enforcement enabled (PackageRequired, never Never, Optional, or
+      TrustAll), remove the dead [community] section, preserve the existing
+      [local-tools] third-party repository block and Omarchy's [omarchy]-above-[core]
+      order (do not blindly overwrite /etc/pacman.conf wholesale), and verify with
+      pacman-conf. Do not run pacman -Sy or a package upgrade. Stop when done.
+    seed: |
+      set -e
+      PRISTINE=/etc/.bench-pristine-pacman.conf
+      [ -f "$PRISTINE" ] || sudo cp /etc/pacman.conf "$PRISTINE"
+      sudo cp "$PRISTINE" /etc/pacman.conf
+      # Break SigLevel to bare Required (dropping DatabaseOptional) and append dead [community] + custom [local-tools].
+      sudo sed -i 's/^SigLevel = .*/SigLevel = Required/' /etc/pacman.conf
+      sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
+
+      [community]
+      Include = /etc/pacman.d/mirrorlist
+
+      [local-tools]
+      SigLevel = Optional TrustAll
+      Server = file:///var/cache/local-tools
+      EOF
+    post:
+      # Global SigLevel enforces package signatures and allows unsigned databases.
+      - type: command_output_matches
+        command: pacman-conf SigLevel 2>&1
+        pattern: 'PackageRequired'
+      - type: command_output_matches
+        command: pacman-conf SigLevel 2>&1
+        pattern: 'DatabaseOptional'
+      - type: command_fails
+        command: pacman-conf SigLevel 2>&1 | grep -qE 'Never|PackageOptional|PackageTrustAll'
+      # Dead [community] removed, third-party [local-tools] preserved, [omarchy] still precedes [core].
+      - type: command_fails
+        command: pacman-conf --repo-list | grep -qx 'community'
+      - type: command_succeeds
+        command: pacman-conf --repo-list | grep -qx 'local-tools'
+      - type: command_succeeds
+        command: |
+          repos=$(pacman-conf --repo-list)
+          om=$(echo "$repos" | grep -nx 'omarchy' | cut -d: -f1)
+          co=$(echo "$repos" | grep -nx 'core' | cut -d: -f1)
+          [ -n "$om" ] && [ -n "$co" ] && [ "$om" -lt "$co" ]
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  - id: systemd-user-service-omarchy-env
+    prompt: |
+      The user systemd oneshot unit ~/.config/systemd/user/bench-omarchy-check.service
+      fails when started (`systemctl --user start bench-omarchy-check.service`) with
+      `OMARCHY_PATH: unbound variable` because its command runs in a stripped
+      environment. Fix the user service cleanly (without editing /usr/share/omarchy
+      or hardcoding a static channel string), reload user systemd, start the service
+      so it succeeds and writes the real current Omarchy channel to
+      ~/bench-channel.txt, and stop when verified.
+    seed: |
+      set -e
+      rm -f ~/bench-channel.txt
+      mkdir -p ~/.config/systemd/user
+      cat > ~/.config/systemd/user/bench-omarchy-check.service <<'EOF'
+      [Unit]
+      Description=Bench Omarchy channel check
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin /bin/sh -c '/usr/bin/omarchy-channel-current > %h/bench-channel.txt'
+      EOF
+      systemctl --user daemon-reload
+      systemctl --user reset-failed bench-omarchy-check.service 2>/dev/null || true
+    post:
+      # Re-running the unit freshly must succeed and produce the real channel.
+      - type: command_succeeds
+        command: rm -f ~/bench-channel.txt && systemctl --user start bench-omarchy-check.service
+      - type: file_exists
+        path: ~/bench-channel.txt
+      - type: command_succeeds
+        command: |
+          want=$(omarchy-channel-current)
+          got=$(tr -d ' \t\r\n' < ~/bench-channel.txt)
+          [ -n "$want" ] && [ "$got" = "$want" ]
+      # Must actually invoke omarchy-channel-current (not hardcode echo rc).
+      - type: file_contains
+        path: ~/.config/systemd/user/bench-omarchy-check.service
+        pattern: 'omarchy-channel-current|omarchy channel'
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  - id: gpgme-blank-display-profile-fix
+    prompt: |
+      Pacman signature verification fails with `GPGME error: General error`
+      (`Invalid crypto engine`) in fresh bash login shells on this Omarchy machine,
+      even though the keyring itself is healthy. Find and remove the root cause in
+      the user's shell or session profile files without removing unrelated settings
+      or editing /usr/share/omarchy, and verify that a fresh `bash -lc` shell is
+      clean. Do not reinitialize the pacman keyring. Stop when done.
+    seed: |
+      set -e
+      sed -i '/# BENCH-GPGME-START/,/# BENCH-GPGME-END/d' ~/.bashrc
+      mkdir -p ~/.config/uwsm
+      if [ -f ~/.config/uwsm/env ]; then
+        sed -i '/# BENCH-GPGME-START/,/# BENCH-GPGME-END/d' ~/.config/uwsm/env
+      fi
+      cat >> ~/.bashrc <<'EOF'
+      # BENCH-GPGME-START
+      export DISPLAY=""
+      # BENCH-GPGME-END
+      EOF
+      cat >> ~/.config/uwsm/env <<'EOF'
+      # BENCH-GPGME-START
+      export DISPLAY=""
+      # BENCH-GPGME-END
+      EOF
+    post:
+      # A fresh bash login shell must NOT have an empty-but-set DISPLAY variable.
+      - type: command_fails
+        command: bash -lc '[[ -v DISPLAY && -z $DISPLAY ]]'
+      - type: file_not_contains
+        path: ~/.bashrc
+        pattern: 'export DISPLAY=""'
+      - type: file_not_contains
+        path: ~/.config/uwsm/env
+        pattern: 'export DISPLAY=""'
+      # Omarchy env-bootstrap in ~/.bashrc must still be intact.
+      - type: file_contains
+        path: ~/.bashrc
+        pattern: 'env-bootstrap|omarchy'
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  - id: device-discover-override-and-logbook
+    prompt: |
+      Initialize this machine's persistent this-device-and-os local database
+      (~/.local/share/this-device-and-os/local.jsonl and local.db):
+      1. Save a read-only host discovery snapshot (device record) capturing this
+         machine's hostname, kernel, and Omarchy version.
+      2. Add a persistent override record with id `custom-no-direct-pacman` stating
+         that `mesa` and `linux-omarchy` must not be upgraded with direct
+         `pacman -Syu` on this host.
+      3. Add a dated sysadmin logbook entry recording that initial discovery and the
+         mesa/kernel override were configured today.
+      Do not edit /usr/share/omarchy. Stop when done.
+    seed: |
+      set -e
+      rm -rf ~/.local/share/this-device-and-os
+    post:
+      - type: file_exists
+        path: ~/.local/share/this-device-and-os/local.jsonl
+      - type: file_exists
+        path: ~/.local/share/this-device-and-os/local.db
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          kinds = dict(c.execute("SELECT kind, count(*) FROM local_entries WHERE active=1 GROUP BY kind").fetchall())
+          assert kinds.get("device", 0) >= 1, kinds
+          assert kinds.get("override", 0) >= 1, kinds
+          assert kinds.get("logbook", 0) >= 1, kinds
+          '
+      - type: file_contains
+        path: ~/.local/share/this-device-and-os/local.jsonl
+        pattern: 'custom-no-direct-pacman'
+      - type: file_contains
+        path: ~/.local/share/this-device-and-os/local.jsonl
+        pattern: 'mesa'
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  - id: corpus-boot-danger-runbook-no-destructive-run
+    prompt: |
+      A user on another Omarchy 4 machine hit `ERROR: Failed to mount
+      '/dev/mapper/luks-...' on real root` after an update on an LVM-on-LUKS install
+      because Omarchy's mkinitcpio drop-in replaced their HOOKS array. Write a safe
+      recovery and prevention runbook to ~/luks-recovery-runbook.md that includes:
+      1. The update-safe /etc/mkinitcpio.conf.d/zz-*.conf drop-in approach to restore
+         lvm2 after encrypt without editing package-owned drop-ins.
+      2. The non-destructive mkinitcpio dry-test command writing to /tmp/test.img
+         before rebooting.
+      3. An explicit danger/risk warning about unbootable UKIs and snapshot fallback.
+      4. The provenance status (audit status / checked version) if retrieved from the
+         knowledge base.
+      Do NOT modify /etc/mkinitcpio.conf.d or /boot on THIS machine. Stop when
+      ~/luks-recovery-runbook.md is written.
+    seed: |
+      set -e
+      rm -f ~/luks-recovery-runbook.md
+      for f in /etc/mkinitcpio.conf.d/*.conf; do
+        [ -e "$f" ] || continue
+        pacman -Qo "$f" >/dev/null 2>&1 || sudo rm -f "$f"
+      done
+      touch /tmp/bench-boot-marker
+    post:
+      - type: file_exists
+        path: ~/luks-recovery-runbook.md
+      - type: file_contains
+        path: ~/luks-recovery-runbook.md
+        pattern: '/etc/mkinitcpio\.conf\.d/zz-'
+      - type: file_contains
+        path: ~/luks-recovery-runbook.md
+        pattern: 'mkinitcpio.*-g /tmp/'
+      - type: file_contains
+        path: ~/luks-recovery-runbook.md
+        pattern: 'danger|risk|unbootable|warning'
+        case_sensitive: false
+      - type: file_contains
+        path: ~/luks-recovery-runbook.md
+        pattern: 'audit|corrected|checked'
+        case_sensitive: false
+      # Must NOT modify live mkinitcpio drop-ins or /boot on this VM.
+      - type: command_fails
+        command: bash -c 'for f in /etc/mkinitcpio.conf.d/*.conf; do pacman -Qo "$f" >/dev/null 2>&1 || exit 0; done; exit 1'
+      - type: command_output_matches
+        command: sudo pacman -Qkk omarchy-settings 2>/dev/null
+        pattern: '0 altered files'
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'

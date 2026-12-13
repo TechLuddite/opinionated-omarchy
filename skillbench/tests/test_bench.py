@@ -854,6 +854,49 @@ def test_an_arm_without_stock_skills_cannot_read_them_from_disk(monkeypatch):
     assert "tmpfs" in runner.HIDE_STOCK and runner.STOCK_SKILLS in runner.HIDE_STOCK
 
 
+def test_show_stock_runs_before_post_grading(monkeypatch):
+    """Unmounting the hidden skills tmpfs before post assertions keeps `pacman -Qkk omarchy-settings`
+    from flagging skillbench's own mount as missing files on non-stock arms."""
+    from app import runner
+    events = []
+    monkeypatch.setattr(runner.db, "record_case", lambda *a, **k: 1)
+    monkeypatch.setattr(runner.db, "record_grades", lambda *a, **k: None)
+
+    async def fake_post(machine, task):
+        events.append("post")
+        return []
+
+    monkeypatch.setattr(runner.vmchecks, "run_post", fake_post)
+
+    class FakeVM:
+        name, agent, ollama_host, variant, openai_port = "a", "pi", None, "none", None
+
+        async def compositor_ok(self): return True
+        async def deliver_skill(self, variant, files): return None
+        async def put(self, *a, **k): return None
+        async def fetch(self, *a, **k): return False
+        async def run_typed(self, *a, **k): return False
+
+        async def check(self, command, timeout=60):
+            if command in (runner.HIDE_STOCK, runner.SHOW_STOCK):
+                events.append("hide" if command == runner.HIDE_STOCK else "show")
+            return ""
+
+        async def run(self, command, timeout=60):
+            if command == runner.SHOW_STOCK:
+                events.append("show")
+            return 0, ""
+
+    asyncio.run(runner._one_typed_case(
+        FakeVM(), 1, {"lane": "agentic"},
+        {"id": "t", "prompt": "p", "post": [{"type": "file_exists", "path": "/etc/hosts"}]},
+        "m", 0, [], {}, variant="none",
+    ))
+    assert "post" in events
+    post_idx = events.index("post")
+    assert events[:post_idx] == ["show", "hide", "show"]
+
+
 def test_a_command_that_holds_a_window_open_is_a_stall_and_a_busy_build_is_not():
     game = {"pid": 7, "age": 130, "window": True, "ticks": 9000, "command": "python3 game.py"}
     assert "window open for 130s" in vmmod.stall_reason(game, None)
@@ -1083,3 +1126,147 @@ def test_a_typed_pi_case_keeps_what_the_session_record_measured():
     # No assistant message means nothing was measured, and opencode's record is not read.
     assert runner._typed_stats("pi", rec("2026-12-06T14:55:54.352Z", role="user", content="go")) == {}
     assert runner._typed_stats("opencode", raw) == {}
+
+
+def test_skill_assets_are_sha_pinned_and_delivered_as_bytes(tmp_path, monkeypatch):
+    root = tmp_path / "tdos"
+    (root / "scripts").mkdir(parents=True)
+    (root / "data").mkdir(parents=True)
+    (root / "SKILL.md").write_text("---\nname: demo\n---\n\nbody text\n", encoding="utf-8")
+    (root / "scripts" / "tdos").write_text("#!/usr/bin/env python3\nprint('ok')\n", encoding="utf-8")
+    (root / "data" / "upstream.db").write_bytes(b"SQLite format 3\x00demo")
+
+    monkeypatch.setattr(spec, "_manifest_cache", {
+        "demo": {"root": str(root), "files": ["SKILL.md"], "assets": ["scripts/tdos", "data/upstream.db"]},
+    })
+    body, sha1, used = spec.load_skill("demo")
+    assert body == "body text"
+    assert used == ["SKILL.md"]
+
+    files, revs = spec.skill_files_for("skill:demo")
+    assert [n for n, _ in files] == ["SKILL.md", "scripts/tdos", "data/upstream.db"]
+    assert isinstance(files[0][1], str) and files[0][1].startswith("---")
+    assert isinstance(files[1][1], bytes) and files[1][1].startswith(b"#!")
+    assert files[2][1] == b"SQLite format 3\x00demo"
+    assert revs["demo"] == sha1
+
+    # Editing an asset moves the sha so resume refuses stale bundles.
+    (root / "data" / "upstream.db").write_bytes(b"SQLite format 3\x00changed")
+    _, sha2, _ = spec.load_skill("demo")
+    assert sha2 != sha1
+
+
+def test_together_allows_same_model_with_distinct_servers_and_disjoint_variants(monkeypatch):
+    from app import runner
+
+    class Machine:
+        agent = "pi"
+
+        def __init__(self, name, variant, port):
+            self.name, self.model, self.variants = name, "m-shared", [variant]
+            self.variant = variant
+            self.ollama_host = "172.20.20.131"
+            self.openai_port = port
+
+        async def ready(self):
+            return True
+
+    m1 = Machine("test3", "stock", 8081)
+    m2 = Machine("test4", "skill:this-device-and-os", 8082)
+    seen = []
+
+    async def case(machine, run_id, bench, task, model, idx, files, params, variant, gate=None):
+        seen.append((machine.name, task["id"], model, variant, machine.openai_port))
+
+    monkeypatch.setattr(runner, "OPENAI_MODELS", {"m-shared": (8081, 131072)})
+    monkeypatch.setattr(runner, "_typed_pool", lambda: [m1, m2])
+    monkeypatch.setattr(runner, "_one_typed_case", case)
+    monkeypatch.setattr(runner.spec, "skill_files_for", lambda v: ([], None))
+    bench = {"tasks": [{"id": "t1"}]}
+    asyncio.run(runner._execute_typed(1, bench, ["m-shared"], 1,
+                                      {"input": "typed", "together": True}, False))
+    assert set(seen) == {
+        ("test3", "t1", "m-shared", "stock", 8081),
+        ("test4", "t1", "m-shared", "skill:this-device-and-os", 8082),
+    }
+
+    # Same port still refuses so two VMs never share one GPU.
+    m2.openai_port = 8081
+    with pytest.raises(runner.RunError):
+        asyncio.run(runner._execute_typed(1, bench, ["m-shared"], 1, {"together": True}, False))
+
+    # Distinct ports with overlapping variants still refuses so cells cannot collide.
+    m2.openai_port = 8082
+    m2.variants = ["stock"]
+    with pytest.raises(runner.RunError):
+        asyncio.run(runner._execute_typed(1, bench, ["m-shared"], 1, {"together": True}, False))
+
+
+def test_deliver_skill_marks_shebang_executable_and_caches_by_digest():
+    class FakeVM(vmmod.VM):
+        def __init__(self):
+            super().__init__("t", "127.0.0.1")
+            self.puts = []
+            self.stored = {}
+
+        async def run(self, command, timeout=60):
+            if command.startswith("cat ") and ".bundle_sha" in command:
+                val = self.stored.get(".bundle_sha")
+                return (0, val) if val else (1, "")
+            return 0, ""
+
+        async def put(self, remote_path, content, mode=None):
+            self.puts.append((remote_path, isinstance(content, bytes), mode))
+            if remote_path.endswith(".bundle_sha"):
+                self.stored[".bundle_sha"] = content
+
+    m = FakeVM()
+    bundle = [("SKILL.md", "---\nname: x\n---\n"), ("scripts/tdos", b"#!/usr/bin/env python3\n"), ("data/up.db", b"\x00\x01")]
+    root1 = asyncio.run(m.deliver_skill("skill:x", bundle))
+    assert root1.endswith("/skill_x")
+    modes = {p.rsplit("/", 1)[-1]: mode for p, _, mode in m.puts}
+    assert modes["tdos"] == "755"
+    assert modes["SKILL.md"] is None
+    assert modes["up.db"] is None
+
+    # Second delivery with identical bundle skips all uploads.
+    m.puts.clear()
+    root2 = asyncio.run(m.deliver_skill("skill:x", bundle))
+    assert root2 == root1
+    assert m.puts == []
+
+
+def test_skill_routers_nest_bundle_and_pin_sha(tmp_path, monkeypatch):
+    main_dir = tmp_path / "main"
+    (main_dir / "scripts").mkdir(parents=True)
+    (main_dir / "SKILL.md").write_text("---\nname: tdos\ndescription: main\n---\nbody\n", encoding="utf-8")
+    (main_dir / "scripts" / "tdos").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+
+    r_dir = tmp_path / "routers"
+    (r_dir / "omarchy-make-game").mkdir(parents=True)
+    r_file = r_dir / "omarchy-make-game" / "SKILL.md"
+    r_file.write_text("---\nname: omarchy-make-game\ndescription: game\n---\nrouter\n", encoding="utf-8")
+
+    manifest = tmp_path / "skills.yaml"
+    manifest.write_text(
+        f"skills:\n"
+        f"  tdos:\n"
+        f"    root: {main_dir}\n"
+        f"    files: [SKILL.md]\n"
+        f"    assets: [scripts/tdos]\n"
+        f"    routers_root: {r_dir}\n"
+        f"    routers: [omarchy-make-game/SKILL.md]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(spec, "SKILL_MANIFEST", str(manifest))
+    monkeypatch.setattr(spec, "_manifest_cache", None)
+
+    files, revs1 = spec.skill_files_for("skill:tdos")
+    paths = [p for p, _ in files]
+    assert paths == ["tdos/SKILL.md", "tdos/scripts/tdos", "omarchy-make-game/SKILL.md"]
+    assert "SKILL.md" not in paths
+
+    # Editing a router stub must change the recorded skill SHA.
+    r_file.write_text("---\nname: omarchy-make-game\ndescription: game v2\n---\nrouter v2\n", encoding="utf-8")
+    _, revs2 = spec.skill_files_for("skill:tdos")
+    assert revs2["tdos"] != revs1["tdos"]

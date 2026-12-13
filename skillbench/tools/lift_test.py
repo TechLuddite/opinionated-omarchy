@@ -154,28 +154,28 @@ def cases(run_id, model=None):
     return bench, out
 
 
-def treatment(variants, want=None):
-    """The arm compared against `none`, or None when the run has no such arm."""
-    others = sorted(v for v in variants if v != "none")
+def treatment(variants, want=None, base="none"):
+    """The arm compared against `base`, or None when the run has no such arm."""
+    others = sorted(v for v in variants if v != base)
     if want:
         return want if want in others else None
-    if "skill:omarchy" in others:
+    if base == "none" and "skill:omarchy" in others:
         return "skill:omarchy"
     if len(others) > 1:
-        sys.exit(f"this run has several arms beside none: {others}. Pick one with --variant=")
+        sys.exit(f"this run has several arms beside {base}: {others}. Pick one with --variant=")
     return others[0] if others else None
 
 
-def pairs(rows, treat, model=None):
-    """-> ([(none score, treatment score)], cases left without a partner). A pair is the
+def pairs(rows, treat, model=None, base="none"):
+    """-> ([(base score, treatment score)], cases left without a partner). A pair is the
     same model, task and repeat under both arms."""
-    arms = {"none": {}, treat: {}}
+    arms = {base: {}, treat: {}}
     for variant, m, task, rep, score in rows:
         if variant in arms and (model is None or m == model):
             arms[variant][(m, task, rep)] = score
-    both = sorted(set(arms["none"]) & set(arms[treat]))
-    lone = len(arms["none"]) + len(arms[treat]) - 2 * len(both)
-    return [(arms["none"][k], arms[treat][k]) for k in both], lone
+    both = sorted(set(arms[base]) & set(arms[treat]))
+    lone = len(arms[base]) + len(arms[treat]) - 2 * len(both)
+    return [(arms[base][k], arms[treat][k]) for k in both], lone
 
 
 def sign_flip_p(diffs):
@@ -232,19 +232,19 @@ def boot_ci(a, b, rng=random):
     return diffs[int(.025 * N_BOOT)], diffs[int(.975 * N_BOOT) - 1]
 
 
-def _line(label, none, skill, rng=random, arm="skill"):
+def _line(label, none, skill, rng=random, arm="skill", base="none"):
     obs, p = perm_p(list(none), list(skill), rng)
     lo, hi = boot_ci(none, skill, rng)
-    print(f"  {label:<9} none n={len(none):<4} {statistics.mean(none):.3f} | "
+    print(f"  {label:<9} {base} n={len(none):<4} {statistics.mean(none):.3f} | "
           f"{arm} n={len(skill):<4} {statistics.mean(skill):.3f} | "
           f"lift {obs*100:+6.1f} pt  CI [{lo*100:+.1f}, {hi*100:+.1f}]  p={p:.4f}"
           f"  {'SIG' if p < 0.05 else '-'}")
     return obs
 
 
-def _paired_line(rows, treat, model=None):
+def _paired_line(rows, treat, model=None, base="none"):
     """The paired comparison. Draws only from AUX, so it moves no other figure."""
-    pr, lone = pairs(rows, treat, model)
+    pr, lone = pairs(rows, treat, model, base=base)
     if not pr:
         return
     diffs = [b - a for a, b in pr]
@@ -259,21 +259,21 @@ def _paired_line(rows, treat, model=None):
           + (f"  ({lone} cases had no partner)" if lone else ""))
 
 
-def report(run_id, model=None, want=None):
+def report(run_id, model=None, want=None, base="none"):
     bench, rows = scored(run_id, model)
     by = {}
     for variant, _, task, _, score in rows:
         by.setdefault(variant, []).append((task, score))
-    treat = treatment(by, want)
-    none = by.get("none", [])
+    treat = treatment(by, want, base=base)
+    none = by.get(base, [])
     skill = by.get(treat, [])
     if not none or not skill:
         print(f"run {run_id} ({bench}): need both variants, got {list(by)}")
         return None
     arm = "skill" if treat == "skill:omarchy" else treat
     head = f"run {run_id}  {bench}" + (f"  [{model}]" if model else "")
-    print(head + ("" if treat == "skill:omarchy" else f"  none against {treat}"))
-    obs = _line("overall", [x[1] for x in none], [x[1] for x in skill], arm=arm)
+    print(head + ("" if (base == "none" and treat == "skill:omarchy") else f"  {base} against {treat}"))
+    obs = _line("overall", [x[1] for x in none], [x[1] for x in skill], arm=arm, base=base)
 
     # A mixed bench carries its own control, so the difference-in-differences comes out of
     # ONE run. Reporting only the pooled figure would state a lift that belongs to neither
@@ -285,25 +285,25 @@ def report(run_id, model=None, want=None):
             a = [sc for t, sc in none if t in ids]
             b = [sc for t, sc in skill if t in ids]
             if a and b:
-                lifts[name] = _line(name, a, b, arm=arm)
+                lifts[name] = _line(name, a, b, arm=arm, base=base)
         if len(lifts) == 2:
             did = lifts["omarchy"] - lifts["control"]
             print(f"  {'DiD':<9} {did*100:+6.1f} pt   (omarchy lift minus control lift)")
 
     # Everything from here draws from AUX. See THE OLD NUMBERS in the module docstring.
-    _paired_line(rows, treat)
-    models = sorted({m for v, m, *_ in rows if v in ("none", treat)})
+    _paired_line(rows, treat, base=base)
+    models = sorted({m for v, m, *_ in rows if v in (base, treat)})
     if len(models) > 1:
         print(f"  {len(models)} models are pooled above. Each on its own:")
         for m in models:
-            a = [sc for v, mm, _, _, sc in rows if v == "none" and mm == m]
+            a = [sc for v, mm, _, _, sc in rows if v == base and mm == m]
             b = [sc for v, mm, _, _, sc in rows if v == treat and mm == m]
             if not a or not b:
                 print(f"  [{m}] one arm has no case that counts")
                 continue
             print(f"  [{m}]")
-            _line("overall", a, b, rng=AUX, arm=arm)
-            _paired_line(rows, treat, m)
+            _line("overall", a, b, rng=AUX, arm=arm, base=base)
+            _paired_line(rows, treat, m, base=base)
     return [x[1] for x in none], [x[1] for x in skill], obs
 
 
@@ -313,16 +313,17 @@ def main():
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     model = next((x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--model=")), None)
     want = next((x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--variant=")), None)
+    base = next((x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--baseline=")), "none")
     if not args:
         sys.exit(__doc__)
     global USE_EXPORT
     USE_EXPORT = "--export" in sys.argv or not DB.exists()
     print(f"source: {'export ' + str(EXPORT.relative_to(REPO)) if USE_EXPORT else 'database ' + str(DB.relative_to(REPO))}")
-    a = report(int(args[0]), model, want)
+    a = report(int(args[0]), model, want, base=base)
     if len(args) < 2:
         return
     print()
-    b = report(int(args[1]), model, want)
+    b = report(int(args[1]), model, want, base=base)
     if not (a and b):
         return
     # Difference in differences: is the Omarchy lift bigger than the control's?
