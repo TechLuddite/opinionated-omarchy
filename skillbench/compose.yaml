@@ -75,16 +75,19 @@ services:
       # Two VMs since 2026-12-04, test3 on nexus2 and test4 on nexus1, shown side by side.
       # The four VM line it replaced:
       # "test1=192.168.122.177:pi:none|stock,test2=192.168.122.112:pi:none|stock,test3=172.20.20.7:pi:none|stock,test4=172.20.20.85:pi:none|stock"
-      SB_VMS: "test3=172.20.20.7:pi:none|stock,test4=172.20.20.85:pi:none|stock"
+      SB_VMS: "test3=172.20.20.7:pi:stock|skill:this-device-and-os,test4=172.20.20.85:pi:stock|skill:this-device-and-os"
       # The VM's screen, which is the preferred mode set in its libvirt domain. 1260x1340
       # is one of two tall viewers side by side, 1260x640 one of four in a two by two grid.
-      SB_VM_SCREEN: "1260x1340"
+      SB_VM_SCREEN: "1260x640"
       # Tasks a typed run leaves out because they lock or blank the screen. See
       # TYPED_SKIP_TASKS in app/runner.py.
       SB_TYPED_SKIP_TASKS: "idle-lock-not-hypridle"
       # One model per VM since 2026-12-03. Until then each model had a pair of VMs.
       # Until 2026-12-04: "test1=inkling-2-mini-q4kxl-96k-low,test2=inkling-2-mini-iq3s-131k-low,test3=qwen3.8-27b-q4kxl-96k,test4=qwen3-coder-30b-56k-llamacpp"
-      SB_VM_MODELS: "test3=inkling-2-mini-iq3s-131k-low,test4=qwen4-35b-a3b-iq4xs-131k-low"
+      SB_VM_MODELS: "test3=gemma4-26b-131k-low,test4=qwen3.8-27b-q4kxl-96k-low"
+      # Optional per-VM OpenAI port override so two VMs can run the same model side by side
+      # on two GPUs (for example test3=8082 RunPod 3090 vs test4=8081 local 3090).
+      SB_VM_OPENAI_PORTS: "test3=8082,test4=8081"
       # A VM that is not on this host's libvirt bridge reaches Ollama at the
       # workstation's LAN address. test4 runs on nexus1 since 2026-11-30, and test3 on
       # nexus2 since 2026-12-03.
@@ -93,7 +96,7 @@ services:
       # name=port:context. Inkling 2 Mini runs under llama.cpp (llama-inkling-bench.service).
       # The -low name is the llama-server alias with --reasoning-effort low. The plain
       # name was the first Inkling pass, at the template's default of 0.9 (high).
-      SB_OPENAI_MODELS: "qwen4-35b-a3b-iq4xs-131k-low=8081:131072,inkling-2-mini-q4kxl-96k-low=8081:98304,inkling-2-mini-iq3s-131k-low=8082:131072,qwen3.8-27b-q4kxl-96k=8081:98304,qwen3-coder-30b-56k-llamacpp=8081:57344,inkling-2-mini-96k-low=8081:98304,inkling-2-mini-56k-low=8081:57344,inkling-2-mini-64k-low=8081:65536,inkling-2-mini-64k=8081:65536"
+      SB_OPENAI_MODELS: "qwen4-35b-a3b-iq4xs-64k-low=8081:65536,qwen4-35b-a3b-iq4xs-96k-low=8081:98304,qwen4-35b-a3b-iq4xs-131k-low=8081:131072,inkling-2-mini-q4kxl-96k-low=8081:98304,inkling-2-mini-iq3s-131k-low=8082:131072,qwen3.8-27b-q4kxl-96k-low=8081:98304,qwen3.8-27b-q4kxl-96k=8081:98304,qwen3-coder-30b-64k-llamacpp=8081:65536,qwen3-coder-30b-56k-llamacpp=8081:57344,gemma4-26b-131k-low=8081:131072,devstral-small-2-24b-64k=8081:65536,nemotron-3.5-bolt-e4b-64k=8081:65536,muse-glimmer-30b-64k-low=8081:65536,inkling-2-mini-96k-low=8081:98304,inkling-2-mini-56k-low=8081:57344,inkling-2-mini-64k-low=8081:65536,inkling-2-mini-64k=8081:65536"
       SB_VM_USER: techluddite
       SB_SSH_KEY: /secrets/bench_ed25519
       SB_TMUX_SESSION: bench
@@ -107,6 +110,8 @@ services:
       # The skills under test are the real bundles in this repo, not copies.
       - ../omarchy:/skills/omarchy:ro
       - ../diagnose-crash:/skills/diagnose-crash:ro
+      - ../opinionated-omarchy/this-device-and-os:/skills/this-device-and-os:ro
+      - ../opinionated-omarchy/routers:/skills/tdos-routers:ro
       # Live theme palettes.
       - /usr/share/omarchy/themes:/themes:ro
       # The agentic lane's OWN ssh key -- never the operator's. It reaches two

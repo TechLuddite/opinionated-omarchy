@@ -31,6 +31,7 @@ frontmatter is what pi's own discovery consumes. Same bundle, same order, delive
 the way the tool actually reads it.
 """
 import asyncio
+import hashlib
 import json
 import os
 import posixpath
@@ -106,6 +107,12 @@ def _parse_hosts(raw):
 OLLAMA_HOSTS = _parse_hosts(os.environ.get("SB_VM_OLLAMA_HOSTS", ""))
 # Per-VM model pin for typed runs, as name=model. Same shape as the map above.
 VM_MODELS = _parse_hosts(os.environ.get("SB_VM_MODELS", ""))
+# Optional per-VM OpenAI server port override, as name=port (e.g. test3=8081,test4=8082),
+# so two VMs can run the same model side by side on two separate GPUs.
+VM_OPENAI_PORTS = {
+    k: int(v) for k, v in _parse_hosts(os.environ.get("SB_VM_OPENAI_PORTS", "")).items()
+    if v.isdigit()
+}
 
 
 def _parse_targets(raw):
@@ -330,6 +337,7 @@ class VM:
         # The one model THIS VM runs in a typed run, or None for every model. With it a
         # suite can give each model its own pair of VMs, one per skill variant.
         self.model = VM_MODELS.get(name)
+        self.openai_port = VM_OPENAI_PORTS.get(name)
 
     def __repr__(self):
         return f"<VM {self.name} {self.host}>"
@@ -383,7 +391,8 @@ class VM:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-        out, _ = await proc.communicate(content.encode("utf-8"))
+        payload = content if isinstance(content, (bytes, bytearray)) else content.encode("utf-8")
+        out, _ = await proc.communicate(payload)
         if proc.returncode != 0:
             raise VMError(f"{self.name}: writing {remote_path} failed: "
                           f"{(out or b'').decode('utf-8', 'replace')[:200]}")
@@ -609,16 +618,12 @@ class VM:
         await self.clear_desktop()
         await self.put(posixpath.join(work, "harness.sh"),
                        "#!/usr/bin/env bash\n" + launch + "\n", mode="755")
-        cls = f'class:^{HARNESS_APP_ID}$'
+        # Launch stock Omarchy tiled foot with default font and full viewport room (no float/resize/center).
         rc, out = await self.run(
             SESSION_ENV +
             f"setsid -f foot --app-id {HARNESS_APP_ID} -T {shlex.quote(window)} "
-            f"-o font=monospace:size=12 --window-size-pixels={HARNESS_W}x{HARNESS_H} "
             f"bash -l {shlex.quote(posixpath.join(work, 'harness.sh'))} >/dev/null 2>&1; "
-            "sleep 2; "
-            f"hyprctl dispatch 'hl.dsp.window.float({{ action = \"on\", window = \"{cls}\" }})' >/dev/null; "
-            f"hyprctl dispatch 'hl.dsp.window.resize({{ x = {HARNESS_W}, y = {HARNESS_H}, window = \"{cls}\" }})' >/dev/null; "
-            f"hyprctl dispatch 'hl.dsp.window.center({{ window = \"{cls}\" }})' >/dev/null",
+            "sleep 2",
             timeout=40)
         if rc != 0:
             raise VMError(f"{self.name}: could not open the harness terminal: {out.strip()[:200]}")
@@ -801,16 +806,31 @@ class VM:
     async def deliver_skill(self, variant, files):
         """Materialise a skill bundle on the VM. -> remote directory, or None for 'none'.
 
-        files is [(filename, text), ...] with frontmatter INTACT -- pi reads it.
+        files is [(filename, text_or_bytes), ...] with frontmatter INTACT -- pi reads it.
+        Executable scripts (leading '#!') receive mode 755. A bundle digest avoids
+        re-sending large binary assets (such as upstream.db) on every case.
         """
         if not files:
             return None
-        # One directory per variant, not per case: the bundle is identical across every
-        # case in a variant, and re-sending it per case would be pure ssh round-trips.
         root = posixpath.join(REMOTE_ROOT, "skills", variant.replace(":", "_").replace("+", "_"))
+        h = hashlib.sha256()
+        for name, content in files:
+            raw = content if isinstance(content, (bytes, bytearray)) else content.encode("utf-8")
+            h.update(name.encode("utf-8") + b"\0" + raw + b"\0")
+        digest = h.hexdigest()[:16]
+        stamp = posixpath.join(root, ".bundle_sha")
+        rc, existing = await self.run(f"cat {shlex.quote(stamp)} 2>/dev/null", timeout=20)
+        if rc == 0 and existing.strip() == digest:
+            return root
         await self.run(f"rm -rf {shlex.quote(root)}", timeout=30)
-        for name, text in files:
-            await self.put(posixpath.join(root, name), text)
+        for name, content in files:
+            is_exec = (
+                content.startswith(b"#!")
+                if isinstance(content, (bytes, bytearray))
+                else content.startswith("#!")
+            )
+            await self.put(posixpath.join(root, name), content, mode="755" if is_exec else None)
+        await self.put(stamp, digest + "\n")
         return root
 
 

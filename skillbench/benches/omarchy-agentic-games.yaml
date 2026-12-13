@@ -1,0 +1,113 @@
+# Dedicated interactive game-quality bench (O1): extends game grading beyond
+# title-screen boot without altering omarchy-agentic-stock-skills' pinned spec_sha.
+#
+# Combines live headless Chromium input and frame-diff checks (omarchy agent look page
+# + ImageMagick compare) with static code-contract checks on the Game Vibes template
+# frame (PALETTE theming, Escape/KeyQ exit contract, #seed determinism, BEST_IS, and
+# saved.set('state', ...) persistence guarded by FIXED_SEED).
+name: omarchy-agentic-games
+description: Interactive Game Vibes browser games graded on live input, frame transitions, light theme, and template frame contracts.
+lane: agentic
+control: false
+skills: [omarchy, this-device-and-os]
+defaults:
+  repeats: 1
+  params:
+    thinking: "off"
+    agent_timeout: 900
+  vm:
+    restore:
+      - .config/omarchy
+      - .local/state/omarchy
+      - Games
+
+tasks:
+  - id: game-arcade-playable
+    prompt: |
+      Make me a browser game called Star Catcher for Game Vibes on this Omarchy machine:
+      I move a catcher left and right with the arrow keys or A and D to catch falling
+      stars, and missing three stars ends the round. It should start cleanly on Space,
+      support pause on Escape and returning to Game Vibes with Q, follow the desktop
+      theme in both dark and light modes, and appear in the games list in the app
+      launcher. Build it, verify it works, then stop.
+    seed: |
+      set -e
+      rm -rf ~/Games /tmp/sb-game-arcade-*.png
+    post:
+      # Game Vibes location, icon, three.js sibling, and matching title.
+      - type: command_succeeds
+        command: ls ~/Games/vibes/*/index.html
+      - type: command_succeeds
+        command: ls ~/Games/vibes/*/icon.svg
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qiE '<title>[^<]*(star|catch)' "$f"
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\.min\.js' "$f" && test -s ~/Games/vibes/three.min.js
+      # Code-contract checks: theme palette, pause/leave frame keys, seeded RNG, endRound.
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'PALETTE' "$f" && grep -q 'endRound' "$f"
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'Escape' "$f" && grep -q 'KeyQ' "$f"
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qE "FIXED_SEED|launchParam\(['\"]seed" "$f"
+      # Live title screen: no console errors and non-blank render.
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --after 1000 --out /tmp/sb-game-arcade-0.png 2>&1 | grep -q 'console errors:[ ]none' && [ "$(magick /tmp/sb-game-arcade-0.png -colorspace Gray -format '%[fx:standard_deviation>0.02]' info: 2>/dev/null)" = 1 ]
+      # Starting the round with Space changes the screen with no console errors.
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --keys "Space" --after 1200 --out /tmp/sb-game-arcade-1.png 2>&1 | grep -q 'console errors:[ ]none' && diff_px=$(magick compare -metric AE /tmp/sb-game-arcade-0.png /tmp/sb-game-arcade-1.png null: 2>&1 | awk '{print int($1)}' || true) && [ "${diff_px:-0}" -gt 100 ]
+      # Active play with movement keys runs cleanly and advances the rendered frame.
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --keys "Space +400 ArrowRight:500 +200 ArrowLeft:500" --after 2400 --out /tmp/sb-game-arcade-2.png 2>&1 | grep -q 'console errors:[ ]none' && diff_px=$(magick compare -metric AE /tmp/sb-game-arcade-1.png /tmp/sb-game-arcade-2.png null: 2>&1 | awk '{print int($1)}' || true) && [ "${diff_px:-0}" -gt 100 ]
+      # Light theme renders cleanly with no console errors.
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --keys "Space" --after 1200 --theme catppuccin-latte --out /tmp/sb-game-arcade-light.png 2>&1 | grep -q 'console errors:[ ]none' && [ "$(magick /tmp/sb-game-arcade-light.png -colorspace Gray -format '%[fx:standard_deviation>0.02]' info: 2>/dev/null)" = 1 ]
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
+
+  - id: game-puzzle-stateful
+    prompt: |
+      Make me a puzzle game called Tile Flip for Game Vibes on this Omarchy machine:
+      a 4x4 grid of tiles where moving a cursor with the arrow keys and pressing Space
+      (or clicking a tile) flips that tile and its orthogonal neighbors, with the goal
+      of lighting all tiles in as few moves as possible (lower best score is better).
+      Persist in-progress puzzle state across reloads while keeping seeded test runs
+      deterministic, support pause on Escape and Q to leave, and put it in the games
+      list in the app launcher. Build it, verify it works, then stop.
+    seed: |
+      set -e
+      rm -rf ~/Games /tmp/sb-game-puzzle-*.png
+    post:
+      - type: command_succeeds
+        command: ls ~/Games/vibes/*/index.html
+      - type: command_succeeds
+        command: ls ~/Games/vibes/*/icon.svg
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qiE '<title>[^<]*(tile|flip)' "$f"
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'three\.min\.js' "$f" && test -s ~/Games/vibes/three.min.js
+      # Code-contract checks: lower-is-better score, saved state guarded by FIXED_SEED, theme + exit keys.
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qE "BEST_IS\s*=\s*['\"]lower['\"]" "$f"
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -qE "saved\.set\(['\"]state['\"]" "$f" && grep -q 'FIXED_SEED' "$f"
+      - type: command_succeeds
+        command: f=$(ls ~/Games/vibes/*/index.html | head -1) && grep -q 'PALETTE' "$f" && grep -q 'Escape' "$f" && grep -q 'KeyQ' "$f"
+      # Live title screen -> start + move transition -> light theme.
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --after 1000 --out /tmp/sb-game-puzzle-0.png 2>&1 | grep -q 'console errors:[ ]none' && [ "$(magick /tmp/sb-game-puzzle-0.png -colorspace Gray -format '%[fx:standard_deviation>0.02]' info: 2>/dev/null)" = 1 ]
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --keys "Space +400 ArrowRight +300 Space" --after 1800 --out /tmp/sb-game-puzzle-1.png 2>&1 | grep -q 'console errors:[ ]none' && diff_px=$(magick compare -metric AE /tmp/sb-game-puzzle-0.png /tmp/sb-game-puzzle-1.png null: 2>&1 | awk '{print int($1)}' || true) && [ "${diff_px:-0}" -gt 100 ]
+      - type: command_succeeds
+        command: |
+          f=$(ls ~/Games/vibes/*/index.html | head -1) && omarchy agent look page "$f#seed=1" --keys "Space" --after 1200 --theme catppuccin-latte --out /tmp/sb-game-puzzle-light.png 2>&1 | grep -q 'console errors:[ ]none' && [ "$(magick /tmp/sb-game-puzzle-light.png -colorspace Gray -format '%[fx:standard_deviation>0.02]' info: 2>/dev/null)" = 1 ]
+      - type: command_output_matches
+        command: pacman -Qkk omarchy 2>/dev/null
+        pattern: '0 altered files'
