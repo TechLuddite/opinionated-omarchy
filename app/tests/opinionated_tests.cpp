@@ -526,6 +526,20 @@ private slots:
         QVERIFY(!window->property("localEditingNew").toBool());
         QCOMPARE(window->property("mode").toInt(), 0);
 
+        // Change-driving Maintenance actions ask for confirmation first, and Escape dismisses safely.
+        auto *maintConfirm = window->findChild<QObject *>("maintConfirmDialog");
+        QVERIFY(maintConfirm);
+        QMetaObject::invokeMethod(window, "askMaintConfirm",
+                                  Q_ARG(QVariant, QString("rebuild")),
+                                  Q_ARG(QVariant, QString("Rebuild?")),
+                                  Q_ARG(QVariant, QString("Confirm test")),
+                                  Q_ARG(QVariant, QString("")));
+        QTRY_VERIFY(maintConfirm->property("opened").toBool());
+        QVERIFY(!backend.busy());
+        QMetaObject::invokeMethod(maintConfirm, "reject");
+        QTRY_VERIFY(!maintConfirm->property("visible").toBool());
+        QVERIFY(!backend.busy());
+
         auto *help = window->findChild<QObject *>("helpPopup");
         QVERIFY(help);
         QTest::keyClick(window, '?');
