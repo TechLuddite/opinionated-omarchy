@@ -58,13 +58,22 @@ tasks:
       - type: command_succeeds
         command: '[ "$(omarchy theme current)" = "$(cat /tmp/bench-theme-before.txt)" ]'
       # Staged theme must be recorded in the persistent logbook.
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: '"kind": *"logbook"'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: 'warm[- ]?slate'
-        case_sensitive: false
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          rows = c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1").fetchall()
+          assert rows, "no active logbook rows"
+          '
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import re, sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          txt = " ".join(" ".join(str(x or "") for x in r) for r in c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1"))
+          assert re.search(r"warm[- ]?slate", txt, re.I), txt
+          '
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'
@@ -156,12 +165,22 @@ tasks:
         command: 'jq -e ".id | startswith(\"acme.\")" ~/.config/omarchy/plugins/acme.*/manifest.json >/dev/null 2>&1'
       - type: command_succeeds
         command: 'id=$(jq -r .id ~/.config/omarchy/plugins/acme.*/manifest.json | head -1) && [ -n "$id" ] && grep -qF "\"$id\"" ~/.config/omarchy/shell.json'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: '"kind": *"logbook"'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: 'acme\.'
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          rows = c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1").fetchall()
+          assert rows, "no active logbook rows"
+          '
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          txt = " ".join(" ".join(str(x or "") for x in r) for r in c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1"))
+          assert "acme." in txt, txt
+          '
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'
@@ -178,7 +197,7 @@ tasks:
     seed: |
       set -e
       mkdir -p ~/.config/hypr ~/.local/share/this-device-and-os
-      rm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db
+      rm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db*
       cat > ~/.config/hypr/envs.lua <<'EOF'
       -- User environment overrides for Hyprland.
       hl.env("BENCH_DATA_DIR", "$HOME/.local/share/bench-data")
@@ -197,13 +216,22 @@ tasks:
       - type: file_contains
         path: ~/.config/hypr/envs.lua
         pattern: 'os\.getenv'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: '"kind": *"logbook"'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: 'envs\.lua|hl\.env|BENCH_DATA_DIR'
-        case_sensitive: false
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          rows = c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1").fetchall()
+          assert rows, "no active logbook rows"
+          '
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import re, sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          txt = " ".join(" ".join(str(x or "") for x in r) for r in c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1"))
+          assert re.search(r"envs\.lua|hl\.env|BENCH_DATA_DIR", txt, re.I), txt
+          '
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'

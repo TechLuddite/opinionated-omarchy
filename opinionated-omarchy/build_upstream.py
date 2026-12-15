@@ -174,6 +174,20 @@ def detect_omarchy_version():
     return "unknown"
 
 
+def detect_git_commit(repo_root=REPO_ROOT):
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        out = res.stdout.strip()
+        if res.returncode == 0 and len(out) == 40:
+            return out
+    except OSError:
+        pass
+    return ""
+
+
 def parse_frontmatter(text):
     """Return (meta_dict, body_without_frontmatter)."""
     if not text.startswith("---"):
@@ -640,8 +654,15 @@ def build(corpus_path, categories_path, skills_dir, out_path, omarchy_version=No
                 )
                 asset_count += 1
 
+        corpus_sha256 = hashlib.sha256(Path(corpus_path).read_bytes()).hexdigest()
+        git_commit = detect_git_commit(REPO_ROOT)
         meta_rows = {
             "schema_version": "1",
+            "pack_id": "omarchy",
+            "pack_name": "Omarchy",
+            "upstream_repo": "TechLuddite/opinionated-omarchy",
+            "git_commit": git_commit,
+            "corpus_sha256": corpus_sha256,
             "built_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "omarchy_version": omarchy_version or detect_omarchy_version(),
             "luddite_scout_commit": LUDDITE_SCOUT_COMMIT,
@@ -665,9 +686,12 @@ def build(corpus_path, categories_path, skills_dir, out_path, omarchy_version=No
         raise
 
     os.replace(tmp_path, out_path)
+    out_sha256 = hashlib.sha256(out_path.read_bytes()).hexdigest()
     return {
         "out": str(out_path),
         "size_bytes": out_path.stat().st_size,
+        "sha256": out_sha256,
+        "git_commit": git_commit,
         "problems": problem_count,
         "skills": skill_count,
         "docs": doc_count,

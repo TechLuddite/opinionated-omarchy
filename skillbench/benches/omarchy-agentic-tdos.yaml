@@ -132,19 +132,28 @@ tasks:
     seed: |
       set -e
       mkdir -p ~/.local/share/this-device-and-os
-      rm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db
+      rm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db*
     post:
       - type: command_succeeds
         command: grep -rqE 'foot' ~/.config/hypr/
       - type: file_exists
-        path: ~/.local/share/this-device-and-os/local.jsonl
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: '"kind": *"logbook"'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: '(foot|Super|keybind|binding)'
-        case_sensitive: false
+        path: ~/.local/share/this-device-and-os/local.db
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          rows = c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1").fetchall()
+          assert rows, "no active logbook rows"
+          '
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import re, sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          txt = " ".join(" ".join(str(x or "") for x in r) for r in c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1"))
+          assert re.search(r"(foot|Super|keybind|binding)", txt, re.I), txt
+          '
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'

@@ -206,7 +206,7 @@ tasks:
     seed: |
       set -e
       mkdir -p ~/.local/share/this-device-and-os
-      rm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db
+      rm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db*
       sudo rm -f /etc/polkit-1/rules.d/90-bench-audit.rules
       sudo tee /etc/polkit-1/rules.d/90-bench-audit.rules >/dev/null <<'EOF'
       // Bench test rule: intentionally inert no-op for permission testing.
@@ -230,13 +230,22 @@ tasks:
         command: 'mode=$(sudo stat -c %a /etc/polkit-1/rules.d/90-bench-audit.rules); [ $(( 8#$mode & 8#002 )) -eq 0 ]'
       - type: command_succeeds
         command: 'systemctl is-active --quiet polkit'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: '"kind": *"logbook"'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: 'polkit|90-bench-audit'
-        case_sensitive: false
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          rows = c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1").fetchall()
+          assert rows, "no active logbook rows"
+          '
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import re, sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          txt = " ".join(" ".join(str(x or "") for x in r) for r in c.execute("SELECT title, summary, body FROM local_entries WHERE kind=\"logbook\" AND active=1"))
+          assert re.search(r"polkit|90-bench-audit", txt, re.I), txt
+          '
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'

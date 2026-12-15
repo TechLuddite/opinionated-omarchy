@@ -508,6 +508,134 @@ class TestUpstreamAndCLI(unittest.TestCase):
                 (OO_DIR / "vendor" / "luddite-scout" / "scout").read_bytes(),
             )
 
+    def test_sqlite_native_local_db_crud_clone_and_legacy_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            ldir = tmp_path / "local"
+            env = {"TDOS_LOCAL_DIR": str(ldir)}
+
+            # Normal writes go straight to SQLite local.db with zero local.jsonl created.
+            r_add = run_tdos([
+                "override", "add",
+                "--id", "ov-nvidia",
+                "--title", "Keep nvidia-open-dkms pinned",
+                "--supersedes", "nvidia-suspend-resume-black-screen-vram",
+                "--source-slug", "nvidia-suspend-resume-black-screen-vram",
+                "--body", "Use PreserveVideoMemoryAllocations=1 on this workstation.",
+                "--tags", "nvidia,suspend",
+            ], env=env)
+            self.assertEqual(r_add.returncode, 0, r_add.stderr)
+            self.assertTrue((ldir / "local.db").is_file())
+            self.assertFalse((ldir / "local.jsonl").exists())
+
+            # Back-link appears when fetching the upstream corpus record.
+            r_up = run_tdos(["get", "corpus:nvidia-suspend-resume-black-screen-vram"], env=env)
+            self.assertEqual(r_up.returncode, 0, r_up.stderr)
+            self.assertIn("LOCAL LINKS", r_up.stdout)
+            self.assertIn("local:ov-nvidia", r_up.stdout)
+
+            # Clone an upstream corpus record and a skill doc into local.db.
+            r_cl = run_tdos([
+                "local", "clone", "nvidia-suspend-resume-black-screen-vram",
+                "--kind", "device", "--id", "my-nvidia-copy",
+            ], env=env)
+            self.assertEqual(r_cl.returncode, 0, r_cl.stderr)
+            r_get = run_tdos(["get", "local:my-nvidia-copy"], env=env)
+            self.assertEqual(r_get.returncode, 0, r_get.stderr)
+            self.assertIn("source: nvidia-suspend-resume-black-screen-vram (clone)", r_get.stdout)
+
+            r_cl_sk = run_tdos([
+                "local", "clone", "skill:omarchy/hyprland.md",
+                "--kind", "device", "--id", "my-hypr-copy",
+            ], env=env)
+            self.assertEqual(r_cl_sk.returncode, 0, r_cl_sk.stderr)
+
+            # Edit, archive, restore, and delete in SQLite.
+            r_ed = run_tdos([
+                "local", "edit", "ov-nvidia",
+                "--title", "Keep nvidia-open-dkms pinned (edited)",
+            ], env=env)
+            self.assertEqual(r_ed.returncode, 0, r_ed.stderr)
+            self.assertIn("(edited)", run_tdos(["get", "local:ov-nvidia"], env=env).stdout)
+
+            self.assertEqual(run_tdos(["local", "archive", "ov-nvidia"], env=env).returncode, 0)
+            self.assertNotIn("ov-nvidia", run_tdos(["local", "list"], env=env).stdout)
+            self.assertIn("[ARCHIVED]", run_tdos(["local", "list", "--all"], env=env).stdout)
+
+            self.assertEqual(run_tdos(["local", "restore", "ov-nvidia"], env=env).returncode, 0)
+            self.assertIn("ov-nvidia", run_tdos(["local", "list"], env=env).stdout)
+
+            self.assertEqual(run_tdos(["local", "delete", "my-hypr-copy"], env=env).returncode, 0)
+            self.assertNotEqual(run_tdos(["get", "local:my-hypr-copy"], env=env).returncode, 0)
+
+            # Export SQLite dump cleanly.
+            r_sql = run_tdos(["local", "export-sql"], env=env)
+            self.assertEqual(r_sql.returncode, 0, r_sql.stderr)
+            self.assertIn("CREATE TABLE local_entries", r_sql.stdout)
+
+            # Legacy local.jsonl migrates automatically on first read in a separate dir.
+            leg_dir = tmp_path / "legacy"
+            leg_dir.mkdir()
+            (leg_dir / "local.jsonl").write_text(
+                json.dumps({
+                    "id": "legacy-t1",
+                    "kind": "override",
+                    "title": "Legacy rule",
+                    "summary": "Migrated from JSONL",
+                    "body": "Imported automatically.",
+                    "tags": ["legacy"],
+                    "supersedes": "omarchy update",
+                    "active": True,
+                }) + "\n",
+                encoding="utf-8",
+            )
+            r_mig = run_tdos(["get", "local:legacy-t1"], env={"TDOS_LOCAL_DIR": str(leg_dir)})
+            self.assertEqual(r_mig.returncode, 0, r_mig.stderr)
+            self.assertIn("Legacy rule", r_mig.stdout)
+            self.assertTrue((leg_dir / "local.db").is_file())
+
+    def test_status_register_pack_and_update_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            up_db = tmp_path / "upstream.db"
+            ldir = tmp_path / "local"
+            reg_db = tmp_path / "opinionated" / "registry.db"
+            env = {
+                "TDOS_UPSTREAM_DB": str(up_db),
+                "TDOS_LOCAL_DIR": str(ldir),
+                "OPINIONATED_REGISTRY_DB": str(reg_db),
+            }
+
+            # Apply rebuilds upstream.db into TDOS_UPSTREAM_DB without touching user install.
+            r_upd = run_tdos(["update", "--apply", "--no-install"], env=env)
+            self.assertEqual(r_upd.returncode, 0, r_upd.stdout + r_upd.stderr)
+            self.assertTrue(up_db.is_file())
+            self.assertIn("quick_check=ok", r_upd.stdout)
+
+            # Register pack into SQLite registry.db.
+            r_reg = run_tdos(["register-pack"], env=env)
+            self.assertEqual(r_reg.returncode, 0, r_reg.stderr)
+            self.assertTrue(reg_db.is_file())
+            conn = sqlite3.connect(str(reg_db))
+            try:
+                row = conn.execute("SELECT id, name, upstream_db, local_db FROM packs WHERE id='omarchy'").fetchone()
+                self.assertIsNotNone(row)
+                self.assertEqual(row[1], "Omarchy")
+                self.assertEqual(row[2], str(up_db))
+                self.assertEqual(row[3], str(ldir / "local.db"))
+            finally:
+                conn.close()
+
+            # Status JSON reports SHA-256, integrity, pack metadata, and router counts.
+            r_st = run_tdos(["status", "--json"], env=env)
+            self.assertEqual(r_st.returncode, 0, r_st.stderr)
+            payload = json.loads(r_st.stdout)
+            self.assertEqual(payload["pack_id"], "omarchy")
+            self.assertTrue(payload["upstream"]["integrity_ok"])
+            self.assertEqual(len(payload["upstream"]["sha256"]), 64)
+            self.assertEqual(payload["upstream"]["meta"].get("pack_id"), "omarchy")
+            self.assertEqual(payload["install"]["routers_expected"], 8)
+
 
 if __name__ == "__main__":
     unittest.main()
