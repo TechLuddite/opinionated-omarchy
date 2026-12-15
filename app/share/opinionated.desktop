@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Opinionated
+Comment=Browse read-only upstream knowledge packs and manage local SQLite overrides and logbooks
+Comment[da]=Gennemse skrivebeskyttede videnspakker og administrer lokale overskrivelser og logbog
+Exec=opinionated
+Icon=opinionated
+Terminal=false
+Categories=System;Utility;
+Keywords=omarchy;tdos;knowledge;sqlite;overrides;logbook;
+StartupWMClass=opinionated
