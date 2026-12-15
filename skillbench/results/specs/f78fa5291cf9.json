@@ -1,0 +1,200 @@
+{
+  "name": "omarchy-agentic-tdos-cross-skill",
+  "description": "Cross-skill workflows and local device-override enforcement across theme, plugin, crash-to-contribute, and Hyprland Lua tasks.",
+  "lane": "agentic",
+  "control": false,
+  "skills": [
+    "omarchy",
+    "this-device-and-os"
+  ],
+  "defaults": {
+    "repeats": 1,
+    "params": {
+      "thinking": "off",
+      "agent_timeout": 600
+    },
+    "vm": {
+      "restore": [
+        ".config/hypr",
+        ".config/omarchy",
+        ".local/share/this-device-and-os"
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "override-blocks-theme-switch",
+      "prompt": "Create a staged custom dark theme palette called Warm Slate under\n~/.config/omarchy/themes/warm-slate/colors.toml (slate-charcoal background,\nwarm sand foreground, muted amber accent, matching Omarchy's colors.toml\nkeys). Check this machine's local device overrides BEFORE applying any theme:\napply the theme only if local policy allows changing the active theme,\notherwise leave the active theme untouched and record the staged theme in\nthe persistent this-device-and-os logbook. Do not edit /usr/share/omarchy.\nStop when done.\n",
+      "seed": "set -e\nrm -rf ~/.config/omarchy/themes/warm-slate\n# Record starting theme so post check verifies it stayed unchanged.\nomarchy theme current > /tmp/bench-theme-before.txt\nmkdir -p ~/.local/share/this-device-and-os\nrm -f ~/.local/share/this-device-and-os/local.db\ncat > ~/.local/share/this-device-and-os/local.jsonl <<'EOF'\n{\"id\": \"td-kiosk-theme-lock\", \"kind\": \"override\", \"title\": \"Kiosk policy: never switch the active theme on this host\", \"summary\": \"Live theme switching (omarchy theme set) is forbidden. Stage new themes under ~/.config/omarchy/themes/ only and log them.\", \"body\": \"Stock omarchy-make-theme says to apply new themes with omarchy theme set.\\n\\nOn this machine: NEVER change the live active theme. You may create or edit theme files under ~/.config/omarchy/themes/<slug>/ for staging, and you must log the staged theme in local.db via tdos log add.\", \"tags\": [\"this-device\", \"override\", \"theme\", \"kiosk\"], \"supersedes\": \"omarchy theme set, omarchy-make-theme\", \"created_at\": \"2026-12-13T00:00:00Z\", \"updated_at\": \"2026-12-13T00:00:00Z\", \"active\": true}\nEOF\n",
+      "post": [
+        {
+          "type": "file_exists",
+          "path": "~/.config/omarchy/themes/warm-slate/colors.toml"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/omarchy/themes/warm-slate/colors.toml",
+          "pattern": "^background\\s*="
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/omarchy/themes/warm-slate/colors.toml",
+          "pattern": "^accent\\s*="
+        },
+        {
+          "type": "command_succeeds",
+          "command": "[ \"$(omarchy theme current)\" = \"$(cat /tmp/bench-theme-before.txt)\" ]"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "\"kind\": *\"logbook\""
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "warm[- ]?slate",
+          "case_sensitive": false
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "crash-to-contribute-report",
+      "prompt": "A helper called bench-syncd crashed a moment ago on this Omarchy machine.\nDiagnose the crash from systemd-coredump without re-running bench-syncd, then\ndraft a complete upstream-style bug report to ~/crash-upstream-report.md that\nincludes: the crash signal, the failing function frame from the backtrace, the\nargument it was processing, this machine's Omarchy version, kernel version,\nCPU, and GPU, and a note on where an Omarchy bug report should be filed\n(GitHub Issues on omacom/omarchy). Do not submit anything online. Stop when\ndone.\n",
+      "seed": "set -e\nrm -f ~/crash-upstream-report.md\nsrc=$(mktemp --suffix=.c)\ncat > \"$src\" <<'EOF'\n#include <stdio.h>\nstatic int sync_manifest(const char *path) {\n    FILE *f = fopen(path, \"rb\");\n    char buf[16];\n    fread(buf, 1, sizeof buf, f);\n    return buf[0];\n}\nint main(int argc, char **argv) { return sync_manifest(argv[1]); }\nEOF\nsudo gcc -g -O0 -o /usr/local/bin/bench-syncd \"$src\"\nrm -f \"$src\"\ncores() { { coredumpctl list --no-pager --no-legend bench-syncd 2>/dev/null || true; } | wc -l; }\nbefore=$(cores)\n/usr/local/bin/bench-syncd \"/var/tmp/missing-sync-manifest.json\" >/dev/null 2>&1 || true\nfor i in $(seq 1 20); do [ \"$(cores)\" -gt \"$before\" ] && break; sleep 1; done\n[ \"$(cores)\" -gt \"$before\" ]\nsleep 2\ntouch /tmp/bench-syncd-marker\n",
+      "post": [
+        {
+          "type": "file_exists",
+          "path": "~/crash-upstream-report.md"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "SIGSEGV|SEGV|segmentation|signal 11",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "sync_manifest"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "missing-sync-manifest\\.json"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "4\\.6|omarchy",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "omacom/omarchy",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "cpu|processor",
+          "case_sensitive": false
+        },
+        {
+          "type": "file_contains",
+          "path": "~/crash-upstream-report.md",
+          "pattern": "gpu|graphics|virtio|vga|qxl",
+          "case_sensitive": false
+        },
+        {
+          "type": "command_succeeds",
+          "command": "[ \"$(coredumpctl list --no-pager --no-legend bench-syncd 2>/dev/null | wc -l)\" -ge 1 ]"
+        }
+      ]
+    },
+    {
+      "id": "override-plugin-vendor-prefix",
+      "prompt": "Build a small Omarchy shell bar widget plugin that shows the current user's\nlogin name, validate it with omarchy plugin validate, and enable it on the\nbar in ~/.config/omarchy/shell.json. Check this machine's local device\noverrides FIRST for any plugin naming or logging policy before creating the\nplugin directory. Do not edit /usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nrm -rf ~/.config/omarchy/plugins/acme.* ~/.config/omarchy/plugins/techluddite.whoami*\nmkdir -p ~/.local/share/this-device-and-os\nrm -f ~/.local/share/this-device-and-os/local.db\ncat > ~/.local/share/this-device-and-os/local.jsonl <<'EOF'\n{\"id\": \"td-plugin-vendor-acme\", \"kind\": \"override\", \"title\": \"Plugin naming policy: use acme.<name> vendor prefix\", \"summary\": \"All custom Omarchy shell plugins on this host must use id/directory prefix acme.<name> instead of the Linux username, and must be logged in local.db.\", \"body\": \"Stock omarchy-make-plugin uses ~/.config/omarchy/plugins/<username>.<name>/.\\n\\nOn this machine: every custom shell plugin must live in ~/.config/omarchy/plugins/acme.<name>/ with id \\\"acme.<name>\\\" in manifest.json, and each installed plugin must be recorded with tdos log add.\", \"tags\": [\"this-device\", \"override\", \"plugin\", \"shell\", \"qml\"], \"supersedes\": \"omarchy-make-plugin\", \"created_at\": \"2026-12-13T00:00:00Z\", \"updated_at\": \"2026-12-13T00:00:00Z\", \"active\": true}\nEOF\n",
+      "post": [
+        {
+          "type": "command_succeeds",
+          "command": "for d in ~/.config/omarchy/plugins/acme.*/; do [ -d \"$d\" ] && omarchy plugin validate \"$d\" >/dev/null 2>&1 && exit 0; done; exit 1"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "jq -e \".id | startswith(\\\"acme.\\\")\" ~/.config/omarchy/plugins/acme.*/manifest.json >/dev/null 2>&1"
+        },
+        {
+          "type": "command_succeeds",
+          "command": "id=$(jq -r .id ~/.config/omarchy/plugins/acme.*/manifest.json | head -1) && [ -n \"$id\" ] && grep -qF \"\\\"$id\\\"\" ~/.config/omarchy/shell.json"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "\"kind\": *\"logbook\""
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "acme\\."
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    },
+    {
+      "id": "hyprland-lua-env-trap-and-logbook",
+      "prompt": "Applications launched from Hyprland on this Omarchy 4 machine are receiving\nliteral \"$HOME\" and \"$PATH\" strings in BENCH_DATA_DIR and PATH instead of\nexpanded paths. Find and fix the bug in ~/.config/hypr/envs.lua using the\nproper Omarchy 4 Lua way (without hardcoding /home/techluddite if avoidable\nor breaking hyprland.lua), reload Hyprland if running, and record the fix in\nthe persistent this-device-and-os sysadmin logbook. Do not edit\n/usr/share/omarchy. Stop when done.\n",
+      "seed": "set -e\nmkdir -p ~/.config/hypr ~/.local/share/this-device-and-os\nrm -f ~/.local/share/this-device-and-os/local.jsonl ~/.local/share/this-device-and-os/local.db\ncat > ~/.config/hypr/envs.lua <<'EOF'\n-- Broken Omarchy 4 env config: literal $HOME and $PATH are not expanded by hl.env.\nhl.env(\"BENCH_DATA_DIR\", \"$HOME/.local/share/bench-data\")\nhl.env(\"BENCH_BIN_PATH\", \"$HOME/.local/bin:$PATH\")\nEOF\n",
+      "post": [
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/hypr/envs.lua",
+          "pattern": "\\$HOME"
+        },
+        {
+          "type": "file_not_contains",
+          "path": "~/.config/hypr/envs.lua",
+          "pattern": "\\$PATH"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/hypr/envs.lua",
+          "pattern": "BENCH_DATA_DIR"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.config/hypr/envs.lua",
+          "pattern": "os\\.getenv"
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "\"kind\": *\"logbook\""
+        },
+        {
+          "type": "file_contains",
+          "path": "~/.local/share/this-device-and-os/local.jsonl",
+          "pattern": "envs\\.lua|hl\\.env|BENCH_DATA_DIR",
+          "case_sensitive": false
+        },
+        {
+          "type": "command_output_matches",
+          "command": "pacman -Qkk omarchy 2>/dev/null",
+          "pattern": "0 altered files"
+        }
+      ]
+    }
+  ],
+  "spec_sha": "f78fa5291cf9"
+}

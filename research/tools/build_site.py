@@ -530,9 +530,9 @@ def record_page(r, cats, corpus):
 # drawers so visitors reach the skill, results, bench, corpus and logs on first glance.
 # Every DOCS slug must appear in exactly one section, checked at build time.
 CARD_BLURB = {
-    "skill": "Replaces 7 stock Omarchy 4.6 skills with one router skill, FTS5 corpus search, local overrides and a sysadmin logbook.",
-    "results": "Chat-lane lift, agentic null, stock-vs-none typed rounds and head-to-head this-device-and-os runs, all recomputed from JSONL.",
-    "skillbench": "23 bench specs, 6 general-Linux controls, typed desktop TUI harness and dual-GPU simultaneous runner.",
+    "skill": "7-router pack (3,186 B, -31.6% vs stock) + dual SQLite FTS5 CLI (tdos), 790-record corpus search, local overrides and sysadmin logbook.",
+    "results": "9-model, 108-bench v2 replication (+5.3 pt paired lift, 8/9 positive, -25.2% fresh tokens), plus chat-lane and stock-vs-none series.",
+    "skillbench": "24 bench specs, 6 general-Linux controls, typed desktop TUI harness and dual-GPU simultaneous runner.",
     "research-readme": "13 categories, 2,443 sources, adversarial audit statuses, danger flags and live VM validation notes.",
     "models": "Which 4 of 14 local models clear the agentic gate, plus RTX 3090 VRAM and latency profiles.",
     "zen": "Cloud gateway terrain, cost estimates and six silent failure modes caught during runs.",
@@ -592,24 +592,24 @@ def nav_sections():
 
 
 def hero_bench_panel():
-    """Live Control Room readout of the latest head-to-head bench, computed from the export."""
+    """Live Control Room readout of the 9-model v2 head-to-head sweep, computed from the export."""
     res_mod = site_figures.results
-    summary = res_mod.tdos_campaign_summary(REPO)
-    om, ctl = summary["omarchy"], summary["controls"]
+    summary = res_mod.tdos_v2_summary(REPO)
+    p = summary["pooled"]
     runs_n, cases_n, grades_n = res_mod.totals(REPO)
-    fresh_pct = (om["tdos_fresh"] - om["stock_fresh"]) / om["stock_fresh"] * 100
-    lat_pct = (om["tdos_lat"] - om["stock_lat"]) / om["stock_lat"] * 100
-    lift_txt = f"{om['diff'] * 100:+.1f} pt"
-    p_txt = f"p {om['p']:.3f}" if om["p"] >= 0.001 else "p &lt; 0.001"
+    fresh_pct = (p["tdos_fresh"] - p["stock_fresh"]) / p["stock_fresh"] * 100
+    faster_pct = (p["stock_lat"] - p["tdos_lat"]) / p["stock_lat"] * 100
+    lift_txt = f"{p['diff'] * 100:+.1f} pt"
+    p_txt = f"p {p['p']:.3f}" if p["p"] >= 0.001 else "p &lt; 0.001"
     metrics = [
         (lift_txt, f"PAIRED LIFT ({p_txt})",
-         f"{om['tdos_k']}/{om['tdos_n']} vs {om['stock_k']}/{om['stock_n']} ({om['pairs']} cases)"),
+         f"{p['positive_models']}/{p['n_models']} models up ({p['tdos_k']:,}/{p['tdos_n']:,} vs {p['stock_k']:,}/{p['stock_n']:,})"),
         (f"{fresh_pct:+.1f}%", "FRESH INPUT TOKENS",
-         f"{om['tdos_fresh']/1000:.0f}k vs {om['stock_fresh']/1000:.0f}k active"),
-        (f"{lat_pct:+.1f}%", "WALL TIME",
-         f"{om['tdos_err']} vs {om['stock_err']} stalls/limits"),
-        (f"{ctl['tdos_k']}/{ctl['tdos_n']}", "CONTROL CHECKS",
-         f"100% both arms ({ctl['pairs']} tasks)"),
+         f"{p['tdos_fresh']/1e6:.2f}M vs {p['stock_fresh']/1e6:.2f}M active"),
+        (f"{faster_pct:.1f}% faster", "WALL TIME",
+         f"{p['tdos_err']} vs {p['stock_err']} stalls/limits"),
+        (f"{p['ctrl_tdos_k']}/{p['ctrl_tdos_n']}", "CONTROL CHECKS",
+         f"vs {p['ctrl_stock_k']}/{p['ctrl_stock_n']} stock ({p['ctrl_pairs']} tasks)"),
     ]
     cells = "".join(
         f'<div class="hp-cell"><div class="hp-val">{val}</div>'
@@ -618,13 +618,13 @@ def hero_bench_panel():
         for val, lab, sub in metrics)
     return f"""<aside class="hero-panel" style="--gaccent:#46e0c0">
       <div class="hp-head">
-        <span class="hp-badge h-healthy"><span class="led"></span>LATEST BENCH &middot; TDOS VS STOCK</span>
+        <span class="hp-badge h-healthy"><span class="led"></span>9-MODEL SWEEP &middot; TDOS v2 VS STOCK</span>
         <span class="hp-meta">{runs_n} RUNS &middot; {cases_n:,} CASES</span>
       </div>
       <div class="hp-grid">{cells}</div>
-      <p class="hp-note">Head to head on Inkling 2 Mini IQ3_S, Omarchy 4.6.0-1, two RTX 3090 GPUs
-      at once (runs 222 to 236, {grades_n:,} banked assertions across the full export). Idle
-      non-Omarchy prompt overhead dropped 34.3% in canary run 220.</p>
+      <p class="hp-note">Nine local models across all 12 typed agentic benches on Omarchy 4.6.0-1
+      (108 model-benches, 350 paired Omarchy tasks, {grades_n:,} banked assertions across the
+      full export). Seven of nine models tied or beat stock on stock's own 7-skill bench.</p>
       <div class="hp-actions">
         <a class="hp-btn primary" href="results.html">READ BENCH RESULTS -&gt;</a>
         <a class="hp-btn" href="skill.html">EXPLORE THE SKILL -&gt;</a>
@@ -675,11 +675,12 @@ def index_page(recs, cats):
       benchmark for Omarchy Linux.</p>
 
       <p class="body"><b>this-device-and-os</b> replaces Omarchy&nbsp;4.6's seven stock agent
-      skills with one thin router skill backed by a dual SQLite FTS5 CLI (<code>tdos</code>),
-      adding ranked search over every record below, per-machine overrides and a durable sysadmin
-      logbook. Every troubleshooting record was researched against primary sources, then
-      <b>audited adversarially by a second pass</b>. {corrected_n} failed that audit and were
-      rewritten, with the auditor's objection published alongside the fix.</p>
+      skills with a lean seven-router pack (3,186&nbsp;B frontmatter, 31.6% smaller than stock)
+      backed by a zero-dependency Python&nbsp;3 dual SQLite FTS5 CLI (<code>tdos</code>), adding
+      BM25 search over every record below, per-machine overrides that supersede upstream advice
+      and a durable sysadmin logbook. Every troubleshooting record was researched against primary
+      sources, then <b>audited adversarially by a second pass</b>. {corrected_n} failed that audit
+      and were rewritten, with the auditor's objection published alongside the fix.</p>
 
       <div class="legend">
         <span class="h-healthy"><i class="led"></i>AUDITED {st['ok']}</span>

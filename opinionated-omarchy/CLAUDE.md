@@ -51,13 +51,13 @@ The corpus carries per-record provenance across all **790 records** (`169` `ok`,
 
 `skillbench/skills.yaml` pins `this-device-and-os` with both `SKILL.md` and its binary/script assets (`scripts/tdos`, `data/upstream.db`) so any change to the script or database moves the bundle SHA and forces a fresh run.
 
-Head-to-head runs on 2026-12-12 (`inkling-2-mini-iq3s-131k-low@pi`, `stock` vs `skill:this-device-and-os` running simultaneously on two RTX 3090 GPUs, runs 222 to 236 excluding pre-fix run 221 and one 0/0 restore race in run 236):
+Head-to-head replication on 2026-12-13/14 across **all 9 local models** on all 12 typed agentic benches (108 counted model-benches, runs 266 to 366, finalized v2 7-router pack):
 
-- **60 paired Omarchy cases (13 counted runs, 3 iterations):** `369/379` (97.4%) vs `355/379` (93.7%), mean paired lift **+4.21 pt** (`p = 0.043`, 13 better, 42 tied, 5 worse), **-13.8%** fresh input tokens, **-21.8%** total case latency, 2 stalls/timeouts vs 5.
-- **Controls (runs 227 and 228, 5 tasks):** `17/17` (100%) on both arms.
-- **Idle non-Omarchy canary (run 220):** `2,604` vs `3,964` fresh input tokens (**-34.3%**).
+- **350 paired Omarchy tasks (10 benches x 9 models):** `1,964/2,226` (88.2%) vs `1,857/2,226` (83.4%), **8/9 models positive**, mean paired lift **+5.32 pt** (`p = 0.00005`, 96 better, 210 tied, 44 worse, 6/9 models individually `p < 0.05`), **-25.2%** fresh input tokens (-28.6% total prompt tokens), **10.9% faster** wall time, 18 stalls/errors vs 27, and **7/9 models** tied or beat stock on `omarchy-agentic-stock-skills`.
+- **Controls (2 benches x 9 models, 45 tasks):** `139/153` (90.8%) vs `134/153` (87.6%).
+- **Idle non-Omarchy canaries:** `-34.3%` fresh tokens on v1 single-file Inkling (run 220) and `-38.2%` prompt tokens on v2 7-router Gemma 4 26B (run 270).
 
-Caveats: iterations 1, 2, and 3 share several benches across iterations so the 60 pooled pairs are not all distinct tasks, and runs 222 to 236 measure one model family (`inkling-2-mini-iq3s-131k-low@pi`) on the typed agentic lane. See [../skillbench/RESULTS.md](../skillbench/RESULTS.md) for the per-iteration breakdown and every failure detail.
+Initial Inkling v1 campaign (2026-12-12, runs 222 to 236, 60 paired tasks): `369/379` (97.4%) vs `355/379` (93.7%, `+4.21 pt`, `p = 0.043`). See [../skillbench/RESULTS.md](../skillbench/RESULTS.md) for every per-model table, chart, and caveat (including `nemotron-3.5-bolt-e4b-64k` at `-2.4 pt`).
 
 ## Commands
 

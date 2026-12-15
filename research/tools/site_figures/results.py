@@ -191,7 +191,9 @@ def fig_totals(ctx):
     aborted = [r["id"] for r in rows if r["status"] == "aborted"]
     typed = sorted({rid for *_, models in TYPED_ROUNDS for ids in models.values()
                     for rid in ids})
-    tdos = sorted({rid for *_, ids in TDOS_ITERATIONS for rid in ids} | set(TDOS_CONTROLS))
+    tdos_v1 = {rid for *_, ids in TDOS_ITERATIONS for rid in ids} | set(TDOS_CONTROLS)
+    tdos_v2 = {rid for _, _, ids in TDOS_V2_MODELS for rid in ids}
+    tdos = sorted(tdos_v1 | tdos_v2)
     cited = sorted({r for r, _ in CHAT_RUNS} | {r for pair in DECAY[:2] for r in pair[:1]}
                    | set(AGENTIC))
     tiles = svg.stat_tiles([
@@ -202,15 +204,16 @@ def fig_totals(ctx):
         ("RUNS WITHDRAWN", len(WITHDRAWN), "runs " + _list(WITHDRAWN)),
         ("TYPED STOCK RUNS", len(typed), f"{len(TYPED_ROUNDS)} rounds, runs {min(typed)} "
                                          f"to {max(typed)}"),
-        ("TDOS HEAD-TO-HEAD", len(tdos), f"{len(TDOS_ITERATIONS)} iterations, runs {min(tdos)} "
-                                         f"to {max(tdos)}"),
+        ("TDOS HEAD-TO-HEAD", len(tdos), f"v1 (15 runs) + v2 (9 models x 12 benches, runs "
+                                         f"{min(tdos)} to {max(tdos)})"),
     ])
     cap = (f"Counted from the three files in skillbench/results/. The totals include "
            f"{len(aborted)} aborted runs ({_list(aborted)}) and every other run in the export. The "
            f"chat-lane and agentic findings rest on runs {_list(cited)}. Runs {_list(WITHDRAWN)} "
            "are withdrawn, and the section on them says why. The typed stock section draws "
            f"{len(typed)} runs across {len(TYPED_ROUNDS)} rounds, and the `this-device-and-os` "
-           f"head-to-head section draws {len(tdos)} runs across {len(TDOS_ITERATIONS)} iterations.")
+           f"head-to-head sections draw {len(tdos)} runs across the initial Inkling v1 campaign "
+           f"and the 9-model v2 7-router sweep.")
     return svg.figure(ctx.name, "What this page rests on", tiles, cap)
 
 
@@ -997,4 +1000,204 @@ def fig_tdos_efficiency(ctx):
            "`this-device-and-os` spent more fresh tokens on `linux-agentic-deep-triage` "
            "(10.7k against 2.2k).")
     return svg.figure(ctx.name, "Score, fresh input tokens, wall time and stalls per iteration",
+                      panels, cap)
+
+
+# ---------------------------------------------------------------------------------------
+# Multi-model replication on the finalized v2 7-router `this-device-and-os` pack
+# (2026-12-13/14, 9 local models x 12 benches = 108 counted model-benches).
+
+TDOS_V2_MODELS = [
+    ("Inkling 2 Mini Q4_K_XL", "inkling-2-mini-q4kxl-96k-low@pi", tuple(range(306, 318))),
+    ("Inkling 2 Mini IQ3_S", "inkling-2-mini-iq3s-131k-low@pi",
+     (285, 286, 287, 288, 297, 298, 299, 300, 302, 303, 304, 305)),
+    ("Muse Glimmer 30B", "muse-glimmer-30b-64k-low@pi", tuple(range(342, 353)) + (366,)),
+    ("Qwen 4 35B-A3B", "qwen4-35b-a3b-iq4xs-64k-low@pi", tuple(range(330, 342))),
+    ("Qwen 3.8 27B", "qwen3.8-27b-q4kxl-96k-low@pi", tuple(range(273, 285))),
+    ("Gemma 4 26B-A4B", "gemma4-26b-131k-low@pi", tuple(range(273, 285))),
+    ("Qwen3-Coder 30B", "qwen3-coder-30b-64k-llamacpp@pi",
+     (285, 286, 287, 288, 297, 298, 299, 300, 318, 319, 320, 321)),
+    ("Nemotron 3.5 Bolt E4B", "nemotron-3.5-bolt-e4b-64k@pi", tuple(range(354, 366))),
+    ("Devstral Small 2 24B", "devstral-small-2-24b-64k@pi",
+     (266, 267, 268, 269, 322, 323, 324, 325, 326, 327, 328, 329)),
+]
+
+
+@functools.lru_cache(maxsize=None)
+def tdos_v2_summary(repo):
+    """Per-model and pooled 9-model v2 7-router head-to-head metrics from the tracked export."""
+    runs = _runs_by_id(repo)
+    wanted = {rid for _, _, ids in TDOS_V2_MODELS for rid in ids}
+    by_rm = {}
+    for c in _jsonl(repo, "cases.jsonl"):
+        if c["run_id"] in wanted:
+            by_rm.setdefault((c["run_id"], c["model"]), []).append(c)
+    lt = _lift_test(repo)
+    per_model = []
+    all_diffs = []
+    tot = {
+        "pairs": 0, "up": 0, "tie": 0, "down": 0,
+        "stock_k": 0, "stock_n": 0, "tdos_k": 0, "tdos_n": 0,
+        "ctrl_stock_k": 0, "ctrl_stock_n": 0, "ctrl_tdos_k": 0, "ctrl_tdos_n": 0,
+        "ctrl_pairs": 0,
+        "stock_fresh": 0, "tdos_fresh": 0,
+        "stock_ptok": 0, "tdos_ptok": 0,
+        "stock_lat": 0.0, "tdos_lat": 0.0,
+        "stock_err": 0, "tdos_err": 0,
+        "positive_models": 0, "stock_skills_win_or_tie": 0,
+    }
+    for label, model, rids in TDOS_V2_MODELS:
+        diffs = []
+        up = tie = down = 0
+        sk = sn = tk = tn = 0
+        csk = csn = ctk = ctn = cpairs = 0
+        ssk = ssn = stk = stn = 0
+        sf = tf = spt = tpt = 0
+        slat = tlat = 0.0
+        serr = terr = 0
+        for rid in rids:
+            r = runs[rid]
+            if r["status"] != "done":
+                raise ValueError(f"v2 run {rid} for {label} has status {r['status']}")
+            bench = r["bench"]
+            by_t = {}
+            for c in by_rm.get((rid, model), []):
+                by_t.setdefault(c["task_id"], {})[c["variant"]] = c
+            for tid in sorted(by_t):
+                pair = by_t[tid]
+                cs, ct = pair.get("stock"), pair.get(TDOS_VARIANT)
+                if not cs or not ct or cs["n_post"] == 0 or ct["n_post"] == 0:
+                    continue
+                if bench.startswith("linux-"):
+                    cpairs += 1
+                    csk += cs["n_post_passed"]; csn += cs["n_post"]
+                    ctk += ct["n_post_passed"]; ctn += ct["n_post"]
+                    continue
+                d = (ct["n_post_passed"] / ct["n_post"]) - (cs["n_post_passed"] / cs["n_post"])
+                diffs.append(d)
+                if d > 1e-12:
+                    up += 1
+                elif d < -1e-12:
+                    down += 1
+                else:
+                    tie += 1
+                sk += cs["n_post_passed"]; sn += cs["n_post"]
+                tk += ct["n_post_passed"]; tn += ct["n_post"]
+                if bench == "omarchy-agentic-stock-skills":
+                    ssk += cs["n_post_passed"]; ssn += cs["n_post"]
+                    stk += ct["n_post_passed"]; stn += ct["n_post"]
+                st_s, st_t = cs.get("stats") or {}, ct.get("stats") or {}
+                sf += int(st_s.get("input_fresh") or 0)
+                tf += int(st_t.get("input_fresh") or 0)
+                spt += int(cs.get("prompt_tokens") or 0)
+                tpt += int(ct.get("prompt_tokens") or 0)
+                slat += cs["latency_s"] or 0.0
+                tlat += ct["latency_s"] or 0.0
+                if cs["status"] != "ok":
+                    serr += 1
+                if ct["status"] != "ok":
+                    terr += 1
+        lt.AUX = random.Random(AUX_SEED)
+        p, _ = lt.sign_flip_p(diffs)
+        all_diffs.extend(diffs)
+        if tk > sk:
+            tot["positive_models"] += 1
+        if stk >= ssk:
+            tot["stock_skills_win_or_tie"] += 1
+        for k, v in (
+            ("pairs", len(diffs)), ("up", up), ("tie", tie), ("down", down),
+            ("stock_k", sk), ("stock_n", sn), ("tdos_k", tk), ("tdos_n", tn),
+            ("ctrl_stock_k", csk), ("ctrl_stock_n", csn), ("ctrl_tdos_k", ctk),
+            ("ctrl_tdos_n", ctn), ("ctrl_pairs", cpairs),
+            ("stock_fresh", sf), ("tdos_fresh", tf),
+            ("stock_ptok", spt), ("tdos_ptok", tpt),
+            ("stock_lat", slat), ("tdos_lat", tlat),
+            ("stock_err", serr), ("tdos_err", terr),
+        ):
+            tot[k] += v
+        per_model.append({
+            "label": label, "model": model, "pairs": len(diffs),
+            "up": up, "tie": tie, "down": down,
+            "diff": _mean(diffs) if diffs else 0.0, "p": p,
+            "stock_k": sk, "stock_n": sn, "tdos_k": tk, "tdos_n": tn,
+            "ss_stock_k": ssk, "ss_stock_n": ssn, "ss_tdos_k": stk, "ss_tdos_n": stn,
+            "ctrl_stock_k": csk, "ctrl_stock_n": csn, "ctrl_tdos_k": ctk, "ctrl_tdos_n": ctn,
+            "stock_fresh": sf, "tdos_fresh": tf,
+            "stock_ptok": spt, "tdos_ptok": tpt,
+            "stock_lat": slat, "tdos_lat": tlat,
+            "stock_err": serr, "tdos_err": terr,
+        })
+    lt.AUX = random.Random(AUX_SEED)
+    p_all, _ = lt.sign_flip_p(all_diffs)
+    tot["diff"] = _mean(all_diffs) if all_diffs else 0.0
+    tot["p"] = p_all
+    tot["n_models"] = len(per_model)
+    tot["n_run_ids"] = len(wanted)
+    return {"models": tuple(per_model), "pooled": tot}
+
+
+@register("results-tdos-v2-summary")
+def fig_tdos_v2_summary(ctx):
+    s = tdos_v2_summary(ctx.repo)
+    p = s["pooled"]
+    fresh_pct = (p["tdos_fresh"] - p["stock_fresh"]) / p["stock_fresh"] * 100
+    ptok_pct = (p["tdos_ptok"] - p["stock_ptok"]) / p["stock_ptok"] * 100
+    faster_pct = (p["stock_lat"] - p["tdos_lat"]) / p["stock_lat"] * 100
+    tiles = svg.stat_tiles([
+        ("MODELS & BENCHES", f"{p['n_models']} x 12",
+         f"{p['positive_models']}/{p['n_models']} models beat stock on Omarchy"),
+        ("PAIRED TASK LIFT", pt(p["diff"]) + " pt",
+         f"350 tasks ({p['up']}W / {p['tie']}T / {p['down']}L), {_pfmt(p['p'])}"),
+        ("OMARCHY CHECKS", f"{p['tdos_k']:,}/{p['tdos_n']:,}",
+         f"{p['tdos_k']/p['tdos_n']*100:.1f}% vs stock {p['stock_k']:,}/{p['stock_n']:,} "
+         f"({p['stock_k']/p['stock_n']*100:.1f}%)"),
+        ("FRESH INPUT TOKENS", f"{fresh_pct:+.1f}%",
+         f"{p['tdos_fresh']/1e6:.2f}M vs {p['stock_fresh']/1e6:.2f}M (total prompt {ptok_pct:+.1f}%)"),
+        ("WALL TIME & ERRORS", f"{faster_pct:.1f}% faster",
+         f"{p['tdos_lat']/3600:.1f}h ({p['tdos_err']} err) vs {p['stock_lat']/3600:.1f}h "
+         f"({p['stock_err']} err)"),
+        ("CONTROL CHECKS", f"{p['ctrl_tdos_k']}/{p['ctrl_tdos_n']}",
+         f"{p['ctrl_tdos_k']/p['ctrl_tdos_n']*100:.1f}% vs stock {p['ctrl_stock_k']}/{p['ctrl_stock_n']} "
+         f"({p['ctrl_stock_k']/p['ctrl_stock_n']*100:.1f}%)"),
+    ])
+    cap = ("Pooled across all nine local models running all 12 typed agentic benches (10 Omarchy "
+           "and 2 general-Linux controls, 108 model-benches total) on the v2 7-router "
+           "`this-device-and-os` pack against Omarchy 4.6's seven `stock` skills. Six of the nine "
+           "models reach individual p < 0.05 on their 39 distinct Omarchy tasks, and 7 of 9 tied "
+           "or beat stock on `omarchy-agentic-stock-skills`. Gemma 4 lost one symmetric task "
+           "(`crash-journal`, 0/0 seed exit 1 on both arms in run 284).")
+    return svg.figure(ctx.name, "Nine-model replication: this-device-and-os v2 against stock skills",
+                      tiles, cap)
+
+
+@register("results-tdos-v2-models")
+def fig_tdos_v2_models(ctx):
+    s = tdos_v2_summary(ctx.repo)
+    series = [("stock (7 skills)", svg.BARE), ("this-device-and-os v2", svg.SKILL)]
+    om_rows = [(
+        f"{m['label']}",
+        [m["stock_k"] / m["stock_n"], m["tdos_k"] / m["tdos_n"]],
+        [f"{m['stock_k']}/{m['stock_n']}", f"{m['tdos_k']}/{m['tdos_n']}"],
+    ) for m in s["models"]]
+    ss_rows = [(
+        m["label"],
+        [m["ss_stock_k"] / m["ss_stock_n"], m["ss_tdos_k"] / m["ss_tdos_n"]],
+        [f"{m['ss_stock_k']}/{m['ss_stock_n']}", f"{m['ss_tdos_k']}/{m['ss_tdos_n']}"],
+    ) for m in s["models"]]
+    panels = [
+        svg.paired_bars(
+            f"{ctx.name}-om", om_rows, series,
+            "All 10 Omarchy benches per model, stock vs this-device-and-os v2",
+            max_value=1.0, heading="All 10 Omarchy benches (39 tasks)"),
+        svg.paired_bars(
+            f"{ctx.name}-ss", ss_rows, series,
+            "omarchy-agentic-stock-skills per model, stock vs this-device-and-os v2",
+            max_value=1.0, heading="Stock's 7 skills (stock-skills)"),
+    ]
+    cap = ("Per-model machine-state checks passed on the 10 Omarchy benches (left) and on "
+           "`omarchy-agentic-stock-skills` alone (right). Eight of nine models improved overall "
+           "and seven of nine tied or beat stock on stock's own 7-skill bench. The only model "
+           "below stock overall is the 4B-active edge model `nemotron-3.5-bolt-e4b-64k`, which "
+           "still cut fresh input tokens by 55.7% and ran 15.0% faster with zero errors.")
+    return svg.figure(ctx.name, "Per-model head-to-head scores across all nine local models",
                       panels, cap)
