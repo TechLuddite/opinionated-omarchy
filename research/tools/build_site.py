@@ -530,8 +530,8 @@ def record_page(r, cats, corpus):
 # drawers so visitors reach the skill, results, bench, corpus and logs on first glance.
 # Every DOCS slug must appear in exactly one section, checked at build time.
 CARD_BLURB = {
-    "skill": "7-router pack (3,186 B, -31.6% vs stock) + dual SQLite FTS5 CLI (tdos), 790-record corpus search, local overrides and sysadmin logbook.",
-    "results": "9-model, 108-bench v2 replication (+5.3 pt paired lift, 8/9 positive, -25.2% fresh tokens), plus chat-lane and stock-vs-none series.",
+    "skill": "8-entrypoint pack (3,613 B, -22.5% vs stock) + dual SQLite FTS5 CLI (tdos), vendored Luddite Scout v0.4.0, 790-record corpus, local overrides and logbook.",
+    "results": "9-model, 108-bench v2 replication (+5.3 pt, 8/9 up, -25.2% fresh tokens) plus 4-way 13-bench Luddite Scout security validation.",
     "skillbench": "25 bench specs, 6 general-Linux controls, typed desktop TUI harness and dual-GPU simultaneous runner.",
     "research-readme": "13 categories, 2,443 sources, adversarial audit statuses, danger flags and live VM validation notes.",
     "models": "Which 4 of 14 local models clear the agentic gate, plus RTX 3090 VRAM and latency profiles.",
