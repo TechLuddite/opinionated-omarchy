@@ -49,8 +49,39 @@ ApplicationWindow {
     readonly property bool typing: helpPopup.opened
         || addPackDialog.opened
         || deleteConfirmDialog.opened
+        || maintConfirmDialog.opened
         || (activeFocusItem instanceof TextInput)
         || (activeFocusItem instanceof TextEdit)
+
+    property string pendingMaintAction: ""
+    property string pendingMaintTitle: ""
+    property string pendingMaintBody: ""
+    property string pendingRemovePackId: ""
+
+    function askMaintConfirm(actionKey, titleText, bodyText, packId) {
+        pendingMaintAction = actionKey
+        pendingMaintTitle = titleText
+        pendingMaintBody = bodyText
+        pendingRemovePackId = packId || ""
+        maintConfirmDialog.open()
+    }
+
+    function runConfirmedMaintAction() {
+        var act = pendingMaintAction
+        var pid = pendingRemovePackId
+        pendingMaintAction = ""
+        pendingRemovePackId = ""
+        if (act === "rebuild")
+            backend.runApplyUpdate(false)
+        else if (act === "pull-rebuild")
+            backend.runApplyUpdate(true)
+        else if (act === "discover")
+            backend.runDiscoverSave()
+        else if (act === "install-routers")
+            backend.runReinstallRouters()
+        else if (act === "remove-pack" && pid !== "")
+            backend.removePack(pid)
+    }
 
     // Unified Omarchy button: strictly centered horizontally and vertically on every page.
     component UiBtn: Button {
@@ -252,7 +283,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+S"; enabled: win.mode === 1; onActivated: win.saveCurrentLocal() }
     Shortcut {
         sequence: "Escape"
-        enabled: !helpPopup.opened && !addPackDialog.opened && !deleteConfirmDialog.opened
+        enabled: !helpPopup.opened && !addPackDialog.opened && !deleteConfirmDialog.opened && !maintConfirmDialog.opened
             && ((win.mode === 1 && (win.localEditingNew || win.editDirty)) || win.compactDetailOpen)
         onActivated: {
             if (win.mode === 1 && (win.localEditingNew || win.editDirty))
@@ -1365,15 +1396,29 @@ ApplicationWindow {
                                             }
                                         }
 
-                                        // Cleanly framed multiline body editor
+                                        // Cleanly framed multiline body editor (static inner placeholder so Material never floats it over the border)
                                         Rectangle {
                                             Layout.fillWidth: true
                                             Layout.minimumHeight: 260
-                                            implicitHeight: Math.max(260, localBodyField.implicitHeight + 20)
+                                            implicitHeight: Math.max(260, localBodyField.implicitHeight + 24)
                                             radius: Math.min(6, theme.radius)
                                             color: win.surfaceColor
                                             border.width: localBodyField.activeFocus ? 2 : 1
                                             border.color: localBodyField.activeFocus ? theme.accent : win.borderColor
+
+                                            Label {
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.top: parent.top
+                                                anchors.margins: 12
+                                                visible: localBodyField.text.length === 0
+                                                text: qsTr("Body (commands, rules, notes, or cloned guide)")
+                                                textFormat: Text.PlainText
+                                                wrapMode: Text.Wrap
+                                                font.family: "monospace"
+                                                color: win.mutedColor
+                                                opacity: 0.72
+                                            }
 
                                             TextArea {
                                                 id: localBodyField
@@ -1384,7 +1429,6 @@ ApplicationWindow {
                                                 leftPadding: 12
                                                 rightPadding: 12
                                                 background: Item {}
-                                                placeholderText: qsTr("Body (commands, rules, notes, or cloned guide)")
                                                 wrapMode: TextArea.Wrap
                                                 font.family: "monospace"
                                                 color: theme.foreground
@@ -1572,24 +1616,48 @@ ApplicationWindow {
                                     onClicked: backend.runCheckUpdates()
                                 }
                                 UiBtn {
+                                    objectName: "rebuildApplyBtn"
                                     enabled: !backend.busy
                                     text: qsTr("Rebuild & Apply")
-                                    onClicked: backend.runApplyUpdate(false)
+                                    onClicked: win.askMaintConfirm(
+                                        "rebuild",
+                                        qsTr("Rebuild and apply upstream.db?"),
+                                        qsTr("This rebuilds upstream.db from the local repository and updates user skill symlinks. Your local.db entries are preserved."),
+                                        ""
+                                    )
                                 }
                                 UiBtn {
+                                    objectName: "pullRebuildBtn"
                                     enabled: !backend.busy
                                     text: qsTr("Pull & Rebuild")
-                                    onClicked: backend.runApplyUpdate(true)
+                                    onClicked: win.askMaintConfirm(
+                                        "pull-rebuild",
+                                        qsTr("Pull upstream commits and rebuild?"),
+                                        qsTr("This runs git pull --ff-only in the pack repository, rebuilds upstream.db, and refreshes user skill symlinks. Your local.db entries are preserved."),
+                                        ""
+                                    )
                                 }
                                 UiBtn {
+                                    objectName: "discoverSaveBtn"
                                     enabled: !backend.busy
                                     text: qsTr("Refresh Device Snapshot")
-                                    onClicked: backend.runDiscoverSave()
+                                    onClicked: win.askMaintConfirm(
+                                        "discover",
+                                        qsTr("Refresh host device snapshot?"),
+                                        qsTr("This inspects host hardware and OS info (read-only) and overwrites local:host-snapshot in local.db."),
+                                        ""
+                                    )
                                 }
                                 UiBtn {
+                                    objectName: "installRoutersBtn"
                                     enabled: !backend.busy
                                     text: qsTr("Install Skill Routers")
-                                    onClicked: backend.runReinstallRouters()
+                                    onClicked: win.askMaintConfirm(
+                                        "install-routers",
+                                        qsTr("Install skill routers?"),
+                                        qsTr("This runs install.sh to update ~/.local/bin/tdos and user skill symlinks. /usr/share/omarchy is never modified."),
+                                        ""
+                                    )
                                 }
                                 UiBtn {
                                     enabled: !backend.busy
@@ -1646,7 +1714,12 @@ ApplicationWindow {
                                                 destructive: true
                                                 visible: backend.packs.length > 1
                                                 text: qsTr("Remove")
-                                                onClicked: backend.removePack(modelData.id)
+                                                onClicked: win.askMaintConfirm(
+                                                    "remove-pack",
+                                                    qsTr("Remove registered pack?"),
+                                                    qsTr("Unregister %1 from Opinionated AI's pack list? No database files on disk will be deleted.").arg(modelData.name),
+                                                    modelData.id
+                                                )
                                             }
                                         }
                                     }
@@ -1813,6 +1886,45 @@ ApplicationWindow {
                 textFormat: Text.PlainText
                 color: theme.foreground
                 text: qsTr("Permanently remove local:%1 from local.db? You can archive entries instead to keep them hidden.").arg(win.editId)
+            }
+        }
+    }
+
+    // Confirmation dialog for change-driving Maintenance actions
+    Dialog {
+        id: maintConfirmDialog
+        objectName: "maintConfirmDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: win.pendingMaintTitle
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: win.borderColor
+            radius: theme.radius
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: win.runConfirmedMaintAction()
+        onRejected: {
+            win.pendingMaintAction = ""
+            win.pendingRemovePackId = ""
+            focusSink.forceActiveFocus()
+        }
+
+        Item {
+            implicitWidth: 380
+            implicitHeight: maintConfirmLbl.implicitHeight
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                id: maintConfirmLbl
+                anchors.left: parent.left
+                anchors.right: parent.right
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: theme.foreground
+                text: win.pendingMaintBody
             }
         }
     }
