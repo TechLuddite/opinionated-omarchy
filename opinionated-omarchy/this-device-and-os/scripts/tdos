@@ -2,16 +2,18 @@
 """tdos - dual-DB knowledge CLI for the this-device-and-os skill.
 
 Searches two SQLite+FTS5 stores through one interface:
-  1. upstream.db (read-only, replaceable): 790 corpus records, 7 stock Omarchy
-     skills (section-chunked + full docs), and embedded scaffold/template assets.
-  2. local.db (persistent, backed by append-only local.jsonl): device profile,
-     override rules that supersede stock Omarchy, and dated sysadmin logbook.
+  1. upstream.db (read-only, replaceable): 790 corpus records, 8 embedded
+     skills (section-chunked + full docs), and embedded scaffold/template/scout assets.
+  2. local.db (persistent SQLite WAL): device profile, override rules that
+     supersede stock Omarchy, dated sysadmin logbook, and links/clones/notes
+     attached to upstream records.
 
 Zero external dependencies (Python 3.11+ stdlib only).
 """
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import platform
@@ -21,27 +23,49 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
+OO_DIR = SKILL_DIR.parent
 DEFAULT_UPSTREAM_DB = SKILL_DIR / "data" / "upstream.db"
+EXPECTED_ROUTERS = (
+    "this-device-and-os",
+    "omarchy-make-game",
+    "omarchy-make-app",
+    "omarchy-make-plugin",
+    "omarchy-make-theme",
+    "omarchy-diagnose-crash",
+    "omarchy-contribute",
+    "luddite-scout",
+)
+VALID_RELATIONS = ("", "override", "clone", "note")
 
 LOCAL_SCHEMA_SQL = """
-CREATE TABLE local_entries (
-    id         TEXT PRIMARY KEY,
-    kind       TEXT NOT NULL CHECK (kind IN ('override', 'device', 'logbook')),
-    title      TEXT NOT NULL,
-    summary    TEXT,
-    body       TEXT NOT NULL,
-    tags       TEXT,
-    supersedes TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    active     INTEGER NOT NULL DEFAULT 1
+CREATE TABLE IF NOT EXISTS local_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
-CREATE INDEX idx_local_kind_active ON local_entries(kind, active);
 
-CREATE VIRTUAL TABLE local_fts USING fts5(
+CREATE TABLE IF NOT EXISTS local_entries (
+    id          TEXT PRIMARY KEY,
+    kind        TEXT NOT NULL CHECK (kind IN ('override', 'device', 'logbook')),
+    title       TEXT NOT NULL,
+    summary     TEXT,
+    body        TEXT NOT NULL,
+    tags        TEXT,
+    supersedes  TEXT,
+    source_slug TEXT NOT NULL DEFAULT '',
+    relation    TEXT NOT NULL DEFAULT '' CHECK (relation IN ('', 'override', 'clone', 'note')),
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_local_kind_active ON local_entries(kind, active);
+CREATE INDEX IF NOT EXISTS idx_local_source_slug ON local_entries(source_slug);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS local_fts USING fts5(
     title,
     summary,
     supersedes,
@@ -49,6 +73,21 @@ CREATE VIRTUAL TABLE local_fts USING fts5(
     body,
     entry_id UNINDEXED,
     tokenize = "unicode61 remove_diacritics 2"
+);
+"""
+
+REGISTRY_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS packs (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    description      TEXT NOT NULL DEFAULT '',
+    upstream_db      TEXT NOT NULL,
+    local_db         TEXT NOT NULL,
+    cli_path         TEXT NOT NULL DEFAULT '',
+    repo_dir         TEXT NOT NULL DEFAULT '',
+    upstream_repo    TEXT NOT NULL DEFAULT '',
+    expected_routers TEXT NOT NULL DEFAULT '',
+    updated_at       TEXT NOT NULL
 );
 """
 
@@ -77,6 +116,23 @@ def local_dir_path():
     xdg = os.environ.get("XDG_DATA_HOME")
     base = Path(xdg) if xdg else (Path.home() / ".local" / "share")
     return base / "this-device-and-os"
+
+
+def registry_db_path():
+    env = os.environ.get("OPINIONATED_REGISTRY_DB")
+    if env:
+        return Path(env)
+    xdg = os.environ.get("XDG_DATA_HOME")
+    base = Path(xdg) if xdg else (Path.home() / ".local" / "share")
+    return base / "opinionated" / "registry.db"
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def utc_now():
@@ -129,7 +185,7 @@ def query_fts_ranked(conn, sql_template, tokens, extra_params, limit):
 
 
 def load_local_jsonl(jsonl_path):
-    """Replay append-only local.jsonl into {id: latest_record}."""
+    """Replay legacy append-only local.jsonl into {id: latest_record}."""
     records = {}
     if not jsonl_path.is_file():
         return records
@@ -148,113 +204,241 @@ def load_local_jsonl(jsonl_path):
     return records
 
 
-def rebuild_local_db(ldir=None):
-    ldir = ldir or local_dir_path()
+def _normalize_tags(tags_val):
+    if isinstance(tags_val, list):
+        return " ".join(str(t).strip().lower() for t in tags_val if str(t).strip())
+    return " ".join(
+        t.strip().lower() for t in re.split(r"[\s,]+", str(tags_val or "")) if t.strip()
+    )
+
+
+def _migrate_local_schema(conn):
+    conn.executescript(LOCAL_SCHEMA_SQL)
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(local_entries)").fetchall()}
+    if "source_slug" not in cols:
+        conn.execute("ALTER TABLE local_entries ADD COLUMN source_slug TEXT NOT NULL DEFAULT ''")
+    if "relation" not in cols:
+        conn.execute("ALTER TABLE local_entries ADD COLUMN relation TEXT NOT NULL DEFAULT ''")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_local_source_slug ON local_entries(source_slug)")
+    conn.execute(
+        "INSERT OR REPLACE INTO local_meta(key, value) VALUES ('schema_version', '2')"
+    )
+
+
+def open_local_rw(ldir=None):
+    ldir = Path(ldir) if ldir else local_dir_path()
+    ldir.mkdir(parents=True, exist_ok=True)
+    db_path = ldir / "local.db"
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA journal_mode = WAL")
+    _migrate_local_schema(conn)
+    return conn, db_path
+
+
+def _sync_fts_row(conn, entry_id, title, summary, supersedes, tags_str, body, active):
+    conn.execute("DELETE FROM local_fts WHERE entry_id = ?", (entry_id,))
+    if active:
+        conn.execute(
+            """INSERT INTO local_fts(title, summary, supersedes, tags, body, entry_id)
+            VALUES (?, ?, ?, ?, ?, ?)""",
+            (title, summary, supersedes, tags_str, body, entry_id),
+        )
+
+
+def _upsert_entries_tx(conn, entries):
+    now = utc_now()
+    for entry in entries:
+        kind = entry.get("kind")
+        if kind not in ("override", "device", "logbook"):
+            continue
+        rid = str(entry["id"]).strip()
+        if not rid:
+            continue
+        prev = conn.execute(
+            "SELECT created_at, source_slug, relation FROM local_entries WHERE id = ?",
+            (rid,),
+        ).fetchone()
+        title = (entry.get("title") or rid).strip()
+        summary = (entry.get("summary") or "").strip()
+        body = (entry.get("body") or "").strip()
+        tags_str = _normalize_tags(entry.get("tags"))
+        supersedes = (entry.get("supersedes") or "").strip()
+        source_slug = (
+            entry["source_slug"].strip()
+            if "source_slug" in entry and entry["source_slug"] is not None
+            else (prev["source_slug"] if prev else "")
+        )
+        relation = (
+            entry["relation"].strip()
+            if "relation" in entry and entry["relation"] is not None
+            else (prev["relation"] if prev else "")
+        )
+        if relation not in VALID_RELATIONS:
+            raise ValueError(f"invalid relation: {relation!r}")
+        created_at = (prev["created_at"] if prev else None) or entry.get("created_at") or now
+        updated_at = entry.get("updated_at") or now
+        active = 1 if entry.get("active", True) else 0
+        conn.execute(
+            """INSERT INTO local_entries(
+                id, kind, title, summary, body, tags, supersedes,
+                source_slug, relation, created_at, updated_at, active
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                kind = excluded.kind,
+                title = excluded.title,
+                summary = excluded.summary,
+                body = excluded.body,
+                tags = excluded.tags,
+                supersedes = excluded.supersedes,
+                source_slug = excluded.source_slug,
+                relation = excluded.relation,
+                updated_at = excluded.updated_at,
+                active = excluded.active""",
+            (
+                rid, kind, title, summary, body, tags_str, supersedes,
+                source_slug, relation, created_at, updated_at, active,
+            ),
+        )
+        _sync_fts_row(conn, rid, title, summary, supersedes, tags_str, body, active)
+
+
+def _import_legacy_jsonl_if_needed(ldir):
     jsonl_path = ldir / "local.jsonl"
     db_path = ldir / "local.db"
     if not jsonl_path.is_file():
-        return None
-
-    records = load_local_jsonl(jsonl_path)
-    ldir.mkdir(parents=True, exist_ok=True)
-    tmp_path = ldir / "local.db.tmp"
-    if tmp_path.exists():
-        tmp_path.unlink()
-
-    conn = sqlite3.connect(str(tmp_path))
+        return
     try:
-        conn.executescript(LOCAL_SCHEMA_SQL)
-        for rec in records.values():
-            kind = rec.get("kind")
-            if kind not in ("override", "device", "logbook"):
-                continue
-            active = 1 if rec.get("active", True) else 0
-            tags_val = rec.get("tags") or []
-            if isinstance(tags_val, list):
-                tags_str = " ".join(str(t).strip().lower() for t in tags_val if str(t).strip())
-            else:
-                tags_str = str(tags_val).strip().lower()
-            conn.execute(
-                """INSERT INTO local_entries(
-                    id, kind, title, summary, body, tags, supersedes, created_at, updated_at, active
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    rec["id"],
-                    kind,
-                    rec.get("title") or rec["id"],
-                    rec.get("summary") or "",
-                    rec.get("body") or "",
-                    tags_str,
-                    rec.get("supersedes") or "",
-                    rec.get("created_at") or utc_now(),
-                    rec.get("updated_at") or rec.get("created_at") or utc_now(),
-                    active,
-                ),
-            )
-            if active:
-                conn.execute(
-                    """INSERT INTO local_fts(title, summary, supersedes, tags, body, entry_id)
-                    VALUES (?, ?, ?, ?, ?, ?)""",
-                    (
-                        rec.get("title") or rec["id"],
-                        rec.get("summary") or "",
-                        rec.get("supersedes") or "",
-                        tags_str,
-                        rec.get("body") or "",
-                        rec["id"],
-                    ),
-                )
-        conn.commit()
-        conn.execute("PRAGMA journal_mode = DELETE")
-        conn.close()
-    except Exception:
-        conn.close()
-        if tmp_path.exists():
-            tmp_path.unlink()
-        raise
-
-    os.replace(tmp_path, db_path)
-    return db_path
-
-
-def ensure_local_db():
-    ldir = local_dir_path()
-    jsonl_path = ldir / "local.jsonl"
-    db_path = ldir / "local.db"
-    if jsonl_path.is_file():
-        if not db_path.is_file() or jsonl_path.stat().st_mtime > db_path.stat().st_mtime:
+        j_sha = file_sha256(jsonl_path)
+    except OSError:
+        return
+    if db_path.is_file():
+        try:
+            ro = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
             try:
-                rebuild_local_db(ldir)
-            except OSError:
-                pass
+                cols = {r[1] for r in ro.execute("PRAGMA table_info(local_entries)").fetchall()}
+                has_meta = bool(
+                    ro.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_meta'"
+                    ).fetchone()
+                )
+                if has_meta and "source_slug" in cols:
+                    row = ro.execute(
+                        "SELECT value FROM local_meta WHERE key = 'imported_jsonl_sha256'"
+                    ).fetchone()
+                    if row and row[0] == j_sha:
+                        return
+            finally:
+                ro.close()
+        except sqlite3.Error:
+            pass
+    records = load_local_jsonl(jsonl_path)
+    conn, _ = open_local_rw(ldir)
+    try:
+        _upsert_entries_tx(conn, records.values())
+        conn.execute(
+            "INSERT OR REPLACE INTO local_meta(key, value) VALUES ('imported_jsonl_sha256', ?)",
+            (j_sha,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def ensure_local_db(ldir=None):
+    ldir = Path(ldir) if ldir else local_dir_path()
+    db_path = ldir / "local.db"
+    if (ldir / "local.jsonl").is_file():
+        try:
+            _import_legacy_jsonl_if_needed(ldir)
+        except (OSError, sqlite3.Error):
+            pass
+    elif db_path.is_file():
+        # Upgrade schema in place if an older local.db lacks source_slug/relation/local_meta.
+        try:
+            ro = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
+            try:
+                cols = {r[1] for r in ro.execute("PRAGMA table_info(local_entries)").fetchall()}
+                has_meta = bool(
+                    ro.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_meta'"
+                    ).fetchone()
+                )
+            finally:
+                ro.close()
+            if "source_slug" not in cols or not has_meta:
+                rw, _ = open_local_rw(ldir)
+                rw.commit()
+                rw.close()
+        except (OSError, sqlite3.Error):
+            pass
     return db_path if db_path.is_file() else None
 
 
-def append_local_records(entries):
-    ldir = local_dir_path()
-    ldir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = ldir / "local.jsonl"
-    existing = load_local_jsonl(jsonl_path)
-    now = utc_now()
-    with jsonl_path.open("a", encoding="utf-8", newline="\n") as fh:
-        for entry in entries:
-            prev = existing.get(entry["id"])
-            rec = {
-                "id": entry["id"],
-                "kind": entry["kind"],
-                "title": entry["title"].strip(),
-                "summary": (entry.get("summary") or "").strip(),
-                "body": entry["body"].strip(),
-                "tags": entry.get("tags") or [],
-                "supersedes": (entry.get("supersedes") or "").strip(),
-                "created_at": (prev or {}).get("created_at") or entry.get("created_at") or now,
-                "updated_at": now,
-                "active": bool(entry.get("active", True)),
-            }
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            existing[rec["id"]] = rec
-    rebuild_local_db(ldir)
-    return jsonl_path
+def upsert_local_records(entries, ldir=None):
+    ldir = Path(ldir) if ldir else local_dir_path()
+    if (ldir / "local.jsonl").is_file():
+        _import_legacy_jsonl_if_needed(ldir)
+    conn, db_path = open_local_rw(ldir)
+    try:
+        _upsert_entries_tx(conn, entries)
+        conn.commit()
+    finally:
+        conn.close()
+    return db_path
+
+
+def append_local_records(entries, ldir=None):
+    return upsert_local_records(entries, ldir=ldir)
+
+
+def set_local_active(entry_id, active, ldir=None):
+    ldir = Path(ldir) if ldir else local_dir_path()
+    ensure_local_db(ldir)
+    db_path = ldir / "local.db"
+    if not db_path.is_file():
+        return False
+    conn, _ = open_local_rw(ldir)
+    try:
+        row = conn.execute("SELECT * FROM local_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not row:
+            return False
+        act_val = 1 if active else 0
+        conn.execute(
+            "UPDATE local_entries SET active = ?, updated_at = ? WHERE id = ?",
+            (act_val, utc_now(), entry_id),
+        )
+        _sync_fts_row(
+            conn,
+            row["id"],
+            row["title"],
+            row["summary"] or "",
+            row["supersedes"] or "",
+            row["tags"] or "",
+            row["body"],
+            act_val,
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def delete_local_entry(entry_id, ldir=None):
+    ldir = Path(ldir) if ldir else local_dir_path()
+    ensure_local_db(ldir)
+    db_path = ldir / "local.db"
+    if not db_path.is_file():
+        return False
+    conn, _ = open_local_rw(ldir)
+    try:
+        cur = conn.execute("DELETE FROM local_entries WHERE id = ?", (entry_id,))
+        conn.execute("DELETE FROM local_fts WHERE entry_id = ?", (entry_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
 
 
 def connect(need_upstream=True):
@@ -266,6 +450,7 @@ def connect(need_upstream=True):
     else:
         conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000")
 
     has_local = False
     ldb = ensure_local_db()
@@ -456,7 +641,7 @@ def cmd_search(args):
         print("\nNext: tdos get <id> | tdos skill <name> [topic] | tdos asset --list")
 
 
-def show_problem(conn, row, verbose=False):
+def show_problem(conn, row, verbose=False, has_local=False):
     tags = [r[0] for r in conn.execute(
         "SELECT tag FROM problem_tags WHERE problem_id = ? ORDER BY tag", (row["id"],)
     )]
@@ -468,6 +653,17 @@ def show_problem(conn, row, verbose=False):
     print(f"id: corpus:{row['slug']}" + (f"  [{' | '.join(bits)}]" if bits else ""))
     if tags:
         print(f"applies_to: {', '.join(tags)}")
+    if has_local:
+        links = conn.execute(
+            "SELECT id, kind, relation, title FROM local.local_entries "
+            "WHERE active = 1 AND source_slug IN (?, ?) ORDER BY kind, id",
+            (row["slug"], f"corpus:{row['slug']}"),
+        ).fetchall()
+        if links:
+            print("\nLOCAL LINKS")
+            for lk in links:
+                rel = f" ({lk['relation']})" if lk["relation"] else ""
+                print(f"  local:{lk['id']}  [{lk['kind'].upper()}{rel}] {lk['title']}")
     print(f"\nSYMPTOM\n{row['symptom']}")
     if row["cause"]:
         print(f"\nCAUSE\n{row['cause']}")
@@ -498,8 +694,12 @@ def show_problem(conn, row, verbose=False):
 
 
 def show_local_entry(row):
-    print(f"# [{row['kind'].upper()}] {row['title']}")
+    status = "" if row["active"] else " [ARCHIVED]"
+    print(f"# [{row['kind'].upper()}]{status} {row['title']}")
     print(f"id: local:{row['id']}  updated: {row['updated_at']}")
+    if row["source_slug"]:
+        rel = f" ({row['relation']})" if row["relation"] else ""
+        print(f"source: {row['source_slug']}{rel}")
     if row["supersedes"]:
         print(f"overrides: {row['supersedes']}")
     if row["tags"]:
@@ -575,7 +775,7 @@ def cmd_get(args):
     if prow:
         overrides = active_overrides(conn, has_local, query_tokens(f"{prow['slug']} {prow['title'] or ''}"))
         print_override_banner(overrides)
-        show_problem(conn, prow, verbose=args.verbose)
+        show_problem(conn, prow, verbose=args.verbose, has_local=has_local)
         return
 
     sys.exit(f"not found: {raw_id}")
@@ -1002,7 +1202,7 @@ def cmd_discover(args):
         if info.get("shell_plugins"):
             print("Shell plugins: " + ", ".join(str(p) for p in info["shell_plugins"]))
         if args.save:
-            print(f"Saved local:host-snapshot to {local_dir_path() / 'local.jsonl'}")
+            print(f"Saved local:host-snapshot to {local_dir_path() / 'local.db'}")
 
 
 def _strip_frontmatter(text):
@@ -1102,12 +1302,16 @@ def cmd_override(args):
     if args.action == "add":
         rid = args.id or f"override-{slugify(args.title)[:36]}"
         tags = [t.strip().lower() for t in (args.tags or "").split(",") if t.strip()]
-        append_local_records([{
+        source_slug = (getattr(args, "source_slug", "") or "").strip()
+        relation = (getattr(args, "relation", "") or ("override" if source_slug else "")).strip()
+        upsert_local_records([{
             "id": rid,
             "kind": "override",
             "title": args.title,
             "summary": args.summary or first_line(args.body, 140),
             "supersedes": args.supersedes or "",
+            "source_slug": source_slug,
+            "relation": relation,
             "body": args.body,
             "tags": sorted(set(tags + ["override"])),
         }])
@@ -1115,14 +1319,8 @@ def cmd_override(args):
         return
 
     if args.action == "remove":
-        jsonl_path = local_dir_path() / "local.jsonl"
-        existing = load_local_jsonl(jsonl_path)
-        rec = existing.get(args.id)
-        if not rec:
+        if not set_local_active(args.id, False):
             sys.exit(f"no local entry: {args.id}")
-        rec = dict(rec)
-        rec["active"] = False
-        append_local_records([rec])
         print(f"deactivated local:{args.id}")
 
 
@@ -1147,11 +1345,15 @@ def cmd_log(args):
         day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         rid = args.id or f"log-{day}-{slugify(args.title)[:32]}"
         tags = [t.strip().lower() for t in (args.tags or "").split(",") if t.strip()]
-        append_local_records([{
+        source_slug = (getattr(args, "source_slug", "") or "").strip()
+        relation = (getattr(args, "relation", "") or ("note" if source_slug else "")).strip()
+        upsert_local_records([{
             "id": rid,
             "kind": "logbook",
             "title": args.title,
             "summary": args.summary or first_line(args.body, 140),
+            "source_slug": source_slug,
+            "relation": relation,
             "body": args.body,
             "tags": sorted(set(tags + ["logbook"])),
         }])
@@ -1177,15 +1379,465 @@ def cmd_device(args):
     if args.action == "set":
         rid = args.id or f"device-{slugify(args.title)[:36]}"
         tags = [t.strip().lower() for t in (args.tags or "").split(",") if t.strip()]
-        append_local_records([{
+        source_slug = (getattr(args, "source_slug", "") or "").strip()
+        relation = (getattr(args, "relation", "") or ("clone" if source_slug else "")).strip()
+        upsert_local_records([{
             "id": rid,
             "kind": "device",
             "title": args.title,
             "summary": args.summary or first_line(args.body, 140),
+            "source_slug": source_slug,
+            "relation": relation,
             "body": args.body,
             "tags": sorted(set(tags + ["device"])),
         }])
         print(f"saved local:{rid}")
+
+
+def cmd_local(args):
+    if args.action == "list":
+        conn, has_local = connect(need_upstream=False)
+        if not has_local:
+            print("no local entries.")
+            return
+        where, params = [], []
+        if not args.all:
+            where.append("active = 1")
+        if args.kind:
+            where.append("kind = ?")
+            params.append(args.kind)
+        sql = "SELECT * FROM local.local_entries"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY active DESC, updated_at DESC, id ASC"
+        rows = conn.execute(sql, params).fetchall()
+        if not rows:
+            print("no local entries.")
+            return
+        for r in rows:
+            st = "" if r["active"] else " [ARCHIVED]"
+            src = f" -> {r['source_slug']}" if r["source_slug"] else ""
+            print(f"[{r['kind'].upper()}]{st} local:{r['id']}  {r['title']}{src}")
+        return
+
+    if args.action == "edit":
+        ensure_local_db()
+        conn, _ = open_local_rw()
+        try:
+            row = conn.execute("SELECT * FROM local_entries WHERE id = ?", (args.id,)).fetchone()
+            if not row:
+                sys.exit(f"no local entry: {args.id}")
+            updated = {
+                "id": row["id"],
+                "kind": args.kind or row["kind"],
+                "title": args.title if args.title is not None else row["title"],
+                "summary": args.summary if args.summary is not None else (row["summary"] or ""),
+                "body": args.body if args.body is not None else row["body"],
+                "tags": args.tags if args.tags is not None else (row["tags"] or ""),
+                "supersedes": args.supersedes if args.supersedes is not None else (row["supersedes"] or ""),
+                "source_slug": args.source_slug if args.source_slug is not None else (row["source_slug"] or ""),
+                "relation": args.relation if args.relation is not None else (row["relation"] or ""),
+                "active": bool(row["active"]),
+            }
+            _upsert_entries_tx(conn, [updated])
+            conn.commit()
+        finally:
+            conn.close()
+        print(f"updated local:{args.id}")
+        return
+
+    if args.action == "archive":
+        if not set_local_active(args.id, False):
+            sys.exit(f"no local entry: {args.id}")
+        print(f"archived local:{args.id}")
+        return
+
+    if args.action == "restore":
+        if not set_local_active(args.id, True):
+            sys.exit(f"no local entry: {args.id}")
+        print(f"restored local:{args.id}")
+        return
+
+    if args.action == "delete":
+        if not delete_local_entry(args.id):
+            sys.exit(f"no local entry: {args.id}")
+        print(f"deleted local:{args.id}")
+        return
+
+    if args.action == "clone":
+        conn, _ = connect(need_upstream=True)
+        raw = args.source.strip()
+        kind = args.kind or "device"
+        if raw.startswith("skill:"):
+            parts = raw[len("skill:"):].split("/", 1)
+            skill_name = parts[0]
+            filename = parts[1] if len(parts) > 1 else "SKILL.md"
+            doc = conn.execute(
+                "SELECT * FROM skill_docs WHERE skill_name = ? AND filename = ?",
+                (skill_name, filename),
+            ).fetchone()
+            if not doc:
+                sys.exit(f"upstream skill doc not found: {raw}")
+            source_slug = f"skill:{skill_name}/{filename}"
+            default_id = f"clone-{slugify(skill_name + '-' + Path(filename).stem)[:36]}"
+            title = args.title or f"Local copy: {skill_name}/{filename}"
+            summary = f"Cloned from {source_slug}"
+            body = doc["body"]
+            tags = [kind, "clone", slugify(skill_name)]
+            supersedes = skill_name if kind == "override" else ""
+        else:
+            slug = raw[len("corpus:"):] if raw.startswith("corpus:") else raw
+            prow = conn.execute("SELECT * FROM problems WHERE slug = ?", (slug,)).fetchone()
+            if not prow:
+                sys.exit(f"upstream corpus record not found: {raw}")
+            source_slug = slug
+            default_id = f"clone-{slug[:38]}"
+            title = args.title or (prow["title"] or slug)
+            summary = first_line(prow["symptom"], 140)
+            body_parts = [f"SYMPTOM\n{prow['symptom']}"]
+            if prow["cause"]:
+                body_parts.append(f"CAUSE\n{prow['cause']}")
+            body_parts.append(f"FIX\n{prow['fix']}")
+            if prow["verify"]:
+                body_parts.append(f"VERIFY\n{prow['verify']}")
+            body = "\n\n".join(body_parts)
+            tags = [kind, "clone", prow["category"] or "corpus"]
+            supersedes = slug if kind == "override" else ""
+        rid = args.id or default_id
+        upsert_local_records([{
+            "id": rid,
+            "kind": kind,
+            "title": title,
+            "summary": summary,
+            "body": body,
+            "tags": sorted(set(tags)),
+            "supersedes": supersedes,
+            "source_slug": source_slug,
+            "relation": "clone",
+        }])
+        print(f"cloned {source_slug} -> local:{rid}")
+        return
+
+    if args.action == "export-sql":
+        ldb = ensure_local_db()
+        if ldb is None:
+            sys.exit("no local database found")
+        conn = sqlite3.connect(f"file:{ldb}?mode=ro", uri=True, timeout=5.0)
+        try:
+            for line in conn.iterdump():
+                print(line)
+        finally:
+            conn.close()
+        return
+
+
+def register_pack(
+    pack_id="omarchy",
+    name="Omarchy",
+    description="Audited Omarchy troubleshooting corpus, stock skills, and Luddite Scout.",
+    upstream_db=None,
+    local_db=None,
+    cli_path=None,
+    repo_dir=None,
+    upstream_repo="TechLuddite/opinionated-omarchy",
+    expected_routers=EXPECTED_ROUTERS,
+    reg_path=None,
+):
+    reg = Path(reg_path) if reg_path else registry_db_path()
+    reg.parent.mkdir(parents=True, exist_ok=True)
+    up = Path(upstream_db) if upstream_db else upstream_db_path()
+    ldb = Path(local_db) if local_db else (local_dir_path() / "local.db")
+    cli = Path(cli_path) if cli_path else Path(__file__).resolve()
+    rdir = Path(repo_dir) if repo_dir else (OO_DIR.parent if (OO_DIR.parent / ".git").exists() else Path(""))
+    routers_str = ",".join(expected_routers) if isinstance(expected_routers, (list, tuple)) else str(expected_routers or "")
+
+    conn = sqlite3.connect(str(reg), timeout=5.0)
+    try:
+        conn.execute("PRAGMA busy_timeout = 5000")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.executescript(REGISTRY_SCHEMA_SQL)
+        conn.execute(
+            """INSERT INTO packs(
+                id, name, description, upstream_db, local_db, cli_path,
+                repo_dir, upstream_repo, expected_routers, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                upstream_db = excluded.upstream_db,
+                local_db = excluded.local_db,
+                cli_path = excluded.cli_path,
+                repo_dir = excluded.repo_dir,
+                upstream_repo = excluded.upstream_repo,
+                expected_routers = excluded.expected_routers,
+                updated_at = excluded.updated_at""",
+            (
+                pack_id,
+                name,
+                description,
+                str(up),
+                str(ldb),
+                str(cli),
+                str(rdir) if str(rdir) != "." else "",
+                upstream_repo,
+                routers_str,
+                utc_now(),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return reg
+
+
+def cmd_register_pack(args):
+    reg = register_pack(
+        pack_id=args.id,
+        name=args.name,
+        description=args.description,
+        reg_path=args.registry,
+    )
+    print(f"registered pack {args.id} in {reg}")
+
+
+def _quick_check(db_path):
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3.0)
+        try:
+            res = conn.execute("PRAGMA quick_check").fetchone()
+            return bool(res and res[0] == "ok")
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def _detect_repo_root():
+    cand = OO_DIR.parent
+    if (cand / ".git").exists() and (OO_DIR / "build_upstream.py").is_file():
+        return cand
+    return None
+
+
+def _check_remote_commit(upstream_repo):
+    if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", upstream_repo or ""):
+        return None, "invalid upstream repo slug"
+    url = f"https://api.github.com/repos/{upstream_repo}/commits/main"
+    req = urllib.request.Request(
+        url,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "opinionated-tdos/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            raw = resp.read(262144)
+        payload = json.loads(raw.decode("utf-8", "replace"))
+        sha = str(payload.get("sha") or "")
+        if re.fullmatch(r"[0-9a-f]{40}", sha):
+            return sha, ""
+        return None, "unexpected response format"
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        return None, str(exc)
+
+
+def collect_status(check_upstream=False):
+    up = upstream_db_path()
+    ldb = ensure_local_db()
+    up_info = {
+        "path": str(up),
+        "exists": up.is_file(),
+        "size_bytes": up.stat().st_size if up.is_file() else 0,
+        "sha256": "",
+        "integrity_ok": False,
+        "meta": {},
+    }
+    if up.is_file():
+        up_info["sha256"] = file_sha256(up)
+        up_info["integrity_ok"] = _quick_check(up)
+        if up_info["integrity_ok"]:
+            try:
+                conn = sqlite3.connect(f"file:{up}?mode=ro&immutable=1", uri=True)
+                try:
+                    up_info["meta"] = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                pass
+
+    local_info = {
+        "path": str(local_dir_path() / "local.db"),
+        "exists": ldb is not None and ldb.is_file(),
+        "size_bytes": ldb.stat().st_size if (ldb and ldb.is_file()) else 0,
+        "integrity_ok": _quick_check(ldb) if (ldb and ldb.is_file()) else True,
+        "counts": {"override": 0, "device": 0, "logbook": 0, "archived": 0, "linked": 0},
+    }
+    if local_info["exists"] and local_info["integrity_ok"]:
+        try:
+            conn = sqlite3.connect(f"file:{ldb}?mode=ro", uri=True, timeout=3.0)
+            try:
+                for k, cnt in conn.execute(
+                    "SELECT kind, count(*) FROM local_entries WHERE active = 1 GROUP BY kind"
+                ):
+                    local_info["counts"][k] = cnt
+                local_info["counts"]["archived"] = conn.execute(
+                    "SELECT count(*) FROM local_entries WHERE active = 0"
+                ).fetchone()[0]
+                local_info["counts"]["linked"] = conn.execute(
+                    "SELECT count(*) FROM local_entries WHERE active = 1 AND source_slug != ''"
+                ).fetchone()[0]
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            pass
+
+    bin_tdos = Path.home() / ".local" / "bin" / "tdos"
+    agents_dir = Path.home() / ".agents" / "skills"
+    routers_present = [r for r in EXPECTED_ROUTERS if (agents_dir / r / "SKILL.md").exists()]
+    install_info = {
+        "tdos_bin": str(bin_tdos),
+        "tdos_bin_ok": bin_tdos.exists(),
+        "skills_dir": str(agents_dir),
+        "routers_installed": len(routers_present),
+        "routers_expected": len(EXPECTED_ROUTERS),
+        "missing_routers": [r for r in EXPECTED_ROUTERS if r not in routers_present],
+    }
+
+    repo_root = _detect_repo_root()
+    repo_head = _run_ro(["git", "-C", str(repo_root), "rev-parse", "HEAD"]) if repo_root else ""
+    built_commit = up_info["meta"].get("git_commit", "")
+    upstream_repo = up_info["meta"].get("upstream_repo", "TechLuddite/opinionated-omarchy")
+
+    update_info = {
+        "checked": bool(check_upstream),
+        "repo_dir": str(repo_root) if repo_root else "",
+        "built_commit": built_commit,
+        "local_repo_head": repo_head,
+        "remote_head": "",
+        "state": "unchecked",
+        "error": "",
+    }
+    if repo_root and built_commit and repo_head and built_commit != repo_head:
+        update_info["state"] = "rebuild-needed"
+    if check_upstream:
+        remote_sha, err = _check_remote_commit(upstream_repo)
+        if err:
+            update_info["error"] = err
+            if update_info["state"] == "unchecked":
+                update_info["state"] = "check-failed"
+        else:
+            update_info["remote_head"] = remote_sha
+            if built_commit and remote_sha != built_commit:
+                update_info["state"] = "update-available"
+            elif repo_head and remote_sha != repo_head:
+                update_info["state"] = "update-available"
+            elif update_info["state"] != "rebuild-needed":
+                update_info["state"] = "up-to-date"
+
+    if not up_info["exists"] or not up_info["integrity_ok"] or not local_info["integrity_ok"]:
+        health = "degraded"
+    elif install_info["routers_installed"] < install_info["routers_expected"] or not install_info["tdos_bin_ok"]:
+        health = "incomplete-install"
+    elif update_info["state"] in ("update-available", "rebuild-needed"):
+        health = update_info["state"]
+    else:
+        health = "healthy"
+
+    return {
+        "pack_id": up_info["meta"].get("pack_id", "omarchy"),
+        "pack_name": up_info["meta"].get("pack_name", "Omarchy"),
+        "health": health,
+        "checked_at": utc_now(),
+        "upstream": up_info,
+        "local": local_info,
+        "install": install_info,
+        "update": update_info,
+    }
+
+
+def cmd_status(args):
+    st = collect_status(check_upstream=args.check_upstream)
+    if args.json:
+        print(json.dumps(st, indent=2))
+        return
+    up = st["upstream"]
+    lc = st["local"]
+    ins = st["install"]
+    upd = st["update"]
+    print(f"Pack:     {st['pack_name']} ({st['pack_id']})  health={st['health']}")
+    if up["exists"]:
+        meta = up["meta"]
+        print(
+            f"Upstream: {up['path']} ({up['size_bytes']:,} B)  sha256={up['sha256'][:16]}  "
+            f"integrity={'ok' if up['integrity_ok'] else 'FAIL'}"
+        )
+        print(
+            f"          omarchy={meta.get('omarchy_version', '?')}  corpus={meta.get('corpus_count', '?')}  "
+            f"skills={meta.get('skill_count', '?')}  commit={(meta.get('git_commit') or 'n/a')[:10]}  "
+            f"built={meta.get('built_at', '?')}"
+        )
+    else:
+        print(f"Upstream: MISSING ({up['path']})")
+    c = lc["counts"]
+    print(
+        f"Local:    {lc['path']} ({lc['size_bytes']:,} B)  integrity={'ok' if lc['integrity_ok'] else 'FAIL'}  "
+        f"overrides={c['override']}  device={c['device']}  logbook={c['logbook']}  "
+        f"linked={c['linked']}  archived={c['archived']}"
+    )
+    print(
+        f"Install:  tdos_bin={'ok' if ins['tdos_bin_ok'] else 'missing'}  "
+        f"routers={ins['routers_installed']}/{ins['routers_expected']}"
+        + (f" (missing: {', '.join(ins['missing_routers'])})" if ins["missing_routers"] else "")
+    )
+    if upd["checked"] or upd["state"] != "unchecked":
+        print(
+            f"Update:   state={upd['state']}  built={(upd['built_commit'] or 'n/a')[:10]}  "
+            f"repo={(upd['local_repo_head'] or 'n/a')[:10]}  remote={(upd['remote_head'] or 'n/a')[:10]}"
+            + (f"  error={upd['error']}" if upd["error"] else "")
+        )
+
+
+def cmd_update(args):
+    if args.apply:
+        builder = OO_DIR / "build_upstream.py"
+        if not builder.is_file():
+            sys.exit(f"build_upstream.py not found at {builder}")
+        repo_root = _detect_repo_root()
+        if args.pull:
+            if not repo_root:
+                sys.exit("--pull requires running from a git checkout")
+            print(f"Pulling latest commits in {repo_root}...")
+            res_pull = subprocess.run(["git", "-C", str(repo_root), "pull", "--ff-only"], check=False)
+            if res_pull.returncode != 0:
+                sys.exit(res_pull.returncode)
+        out_path = upstream_db_path()
+        print(f"Building {out_path}...")
+        res_build = subprocess.run(
+            [sys.executable, str(builder), "--out", str(out_path)],
+            check=False,
+        )
+        if res_build.returncode != 0:
+            sys.exit(res_build.returncode)
+        sha = file_sha256(out_path)
+        ok = _quick_check(out_path)
+        print(f"Verified {out_path}: sha256={sha} quick_check={'ok' if ok else 'FAIL'}")
+        if not ok:
+            sys.exit(1)
+        installer = OO_DIR / "install.sh"
+        if not args.no_install and installer.is_file():
+            res_inst = subprocess.run([str(installer)], check=False)
+            if res_inst.returncode != 0:
+                sys.exit(res_inst.returncode)
+        return
+
+    st = collect_status(check_upstream=True)
+    if args.json:
+        print(json.dumps(st["update"], indent=2))
+        return
+    upd = st["update"]
+    print(
+        f"state={upd['state']}  built={(upd['built_commit'] or 'n/a')[:10]}  "
+        f"repo={(upd['local_repo_head'] or 'n/a')[:10]}  remote={(upd['remote_head'] or 'n/a')[:10]}"
+        + (f"  error={upd['error']}" if upd["error"] else "")
+    )
 
 
 def cmd_context(_args):
@@ -1302,7 +1954,7 @@ def build_parser():
     p_disc.add_argument("--json", action="store_true")
     p_disc.set_defaults(func=cmd_discover)
 
-    p_imp = sub.add_parser("import-device", help="Import a this-device skill folder into local.jsonl and local.db.")
+    p_imp = sub.add_parser("import-device", help="Import a this-device skill folder into local.db.")
     p_imp.add_argument("dir")
     p_imp.set_defaults(func=cmd_import_device)
 
@@ -1316,6 +1968,8 @@ def build_parser():
     p_ov_add.add_argument("--body", required=True)
     p_ov_add.add_argument("--summary")
     p_ov_add.add_argument("--tags")
+    p_ov_add.add_argument("--source-slug", dest="source_slug")
+    p_ov_add.add_argument("--relation", choices=["", "override", "clone", "note"])
     p_ov_add.set_defaults(func=cmd_override)
     p_ov_rm = ov_sub.add_parser("remove")
     p_ov_rm.add_argument("id")
@@ -1332,6 +1986,8 @@ def build_parser():
     p_log_add.add_argument("--body", required=True)
     p_log_add.add_argument("--summary")
     p_log_add.add_argument("--tags")
+    p_log_add.add_argument("--source-slug", dest="source_slug")
+    p_log_add.add_argument("--relation", choices=["", "override", "clone", "note"])
     p_log_add.set_defaults(func=cmd_log)
 
     p_dev = sub.add_parser("device", help="Manage persistent device facts.")
@@ -1343,7 +1999,63 @@ def build_parser():
     p_dev_set.add_argument("--body", required=True)
     p_dev_set.add_argument("--summary")
     p_dev_set.add_argument("--tags")
+    p_dev_set.add_argument("--source-slug", dest="source_slug")
+    p_dev_set.add_argument("--relation", choices=["", "override", "clone", "note"])
     p_dev_set.set_defaults(func=cmd_device)
+
+    p_loc = sub.add_parser("local", help="Full CRUD, upstream cloning, and SQL export for local.db.")
+    loc_sub = p_loc.add_subparsers(dest="action", required=True)
+    p_loc_ls = loc_sub.add_parser("list")
+    p_loc_ls.add_argument("--kind", choices=["override", "device", "logbook"])
+    p_loc_ls.add_argument("--all", action="store_true")
+    p_loc_ls.set_defaults(func=cmd_local)
+    p_loc_ed = loc_sub.add_parser("edit")
+    p_loc_ed.add_argument("id")
+    p_loc_ed.add_argument("--kind", choices=["override", "device", "logbook"])
+    p_loc_ed.add_argument("--title")
+    p_loc_ed.add_argument("--summary")
+    p_loc_ed.add_argument("--body")
+    p_loc_ed.add_argument("--tags")
+    p_loc_ed.add_argument("--supersedes")
+    p_loc_ed.add_argument("--source-slug", dest="source_slug")
+    p_loc_ed.add_argument("--relation", choices=["", "override", "clone", "note"])
+    p_loc_ed.set_defaults(func=cmd_local)
+    p_loc_ar = loc_sub.add_parser("archive")
+    p_loc_ar.add_argument("id")
+    p_loc_ar.set_defaults(func=cmd_local)
+    p_loc_re = loc_sub.add_parser("restore")
+    p_loc_re.add_argument("id")
+    p_loc_re.set_defaults(func=cmd_local)
+    p_loc_dl = loc_sub.add_parser("delete")
+    p_loc_dl.add_argument("id")
+    p_loc_dl.set_defaults(func=cmd_local)
+    p_loc_cl = loc_sub.add_parser("clone")
+    p_loc_cl.add_argument("source", help="Upstream corpus slug or skill:<name>/<filename>")
+    p_loc_cl.add_argument("--kind", choices=["override", "device", "logbook"], default="device")
+    p_loc_cl.add_argument("--id")
+    p_loc_cl.add_argument("--title")
+    p_loc_cl.set_defaults(func=cmd_local)
+    loc_sub.add_parser("export-sql").set_defaults(func=cmd_local)
+
+    p_reg = sub.add_parser("register-pack", help="Register this dual-DB pack in Opinionated's SQLite pack registry.")
+    p_reg.add_argument("--id", default="omarchy")
+    p_reg.add_argument("--name", default="Omarchy")
+    p_reg.add_argument("--description", default="Audited Omarchy troubleshooting corpus, stock skills, and Luddite Scout.")
+    p_reg.add_argument("--registry")
+    p_reg.set_defaults(func=cmd_register_pack)
+
+    p_st = sub.add_parser("status", help="Inspect install state, DB hashes/integrity, and optional upstream updates.")
+    p_st.add_argument("--json", action="store_true")
+    p_st.add_argument("--check-upstream", action="store_true")
+    p_st.set_defaults(func=cmd_status)
+
+    p_upd = sub.add_parser("update", help="Check for upstream updates or rebuild and apply upstream.db.")
+    p_upd.add_argument("--check", action="store_true", help="Check local/remote upstream commit status.")
+    p_upd.add_argument("--apply", action="store_true", help="Rebuild upstream.db and refresh user install.")
+    p_upd.add_argument("--pull", action="store_true", help="With --apply, run git pull --ff-only first.")
+    p_upd.add_argument("--no-install", action="store_true", help="With --apply, skip running install.sh.")
+    p_upd.add_argument("--json", action="store_true")
+    p_upd.set_defaults(func=cmd_update)
 
     p_ctx = sub.add_parser("context", help="One-call summary of OS KB, active device overrides, device notes, and recent logbook.")
     p_ctx.set_defaults(func=cmd_context)

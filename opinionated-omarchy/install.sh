@@ -113,4 +113,8 @@ for d in "${TARGET_DIRS[@]}"; do
   fi
 done
 
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  "$MAIN_SKILL/scripts/tdos" register-pack >/dev/null 2>&1 || true
+fi
+
 echo "Installed this-device-and-os + ${#ROUTER_NAMES[@]} tdos routers into $linked_dirs harness dir(s) and $BIN_DIR/tdos."

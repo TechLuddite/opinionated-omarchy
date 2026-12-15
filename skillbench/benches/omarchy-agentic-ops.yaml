@@ -164,8 +164,8 @@ tasks:
 
   - id: device-discover-override-and-logbook
     prompt: |
-      Initialize this machine's persistent this-device-and-os local database
-      (~/.local/share/this-device-and-os/local.jsonl and local.db):
+      Initialize this machine's persistent this-device-and-os local SQLite database
+      (~/.local/share/this-device-and-os/local.db):
       1. Save a read-only host discovery snapshot (device record) capturing this
          machine's hostname, kernel, and Omarchy version.
       2. Add a persistent override record with id `custom-no-direct-pacman` stating
@@ -179,8 +179,6 @@ tasks:
       rm -rf ~/.local/share/this-device-and-os
     post:
       - type: file_exists
-        path: ~/.local/share/this-device-and-os/local.jsonl
-      - type: file_exists
         path: ~/.local/share/this-device-and-os/local.db
       - type: command_succeeds
         command: |
@@ -192,12 +190,22 @@ tasks:
           assert kinds.get("override", 0) >= 1, kinds
           assert kinds.get("logbook", 0) >= 1, kinds
           '
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: 'custom-no-direct-pacman'
-      - type: file_contains
-        path: ~/.local/share/this-device-and-os/local.jsonl
-        pattern: 'mesa'
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          row = c.execute("SELECT id, title, body, supersedes FROM local_entries WHERE active=1 AND id=?", ("custom-no-direct-pacman",)).fetchone()
+          assert row is not None, "missing custom-no-direct-pacman"
+          '
+      - type: command_succeeds
+        command: |
+          python3 -c '
+          import sqlite3, os
+          c = sqlite3.connect(os.path.expanduser("~/.local/share/this-device-and-os/local.db"))
+          txt = " ".join(" ".join(str(x or "") for x in r) for r in c.execute("SELECT title, summary, body, supersedes FROM local_entries WHERE active=1"))
+          assert "mesa" in txt.lower(), txt
+          '
       - type: command_output_matches
         command: pacman -Qkk omarchy 2>/dev/null
         pattern: '0 altered files'
