@@ -1,6 +1,6 @@
 {
-  "title": "Opinionated",
-  "tooltip.prefix": "Opinionated",
+  "title": "Opinionated AI",
+  "tooltip.prefix": "Opinionated AI",
   "status.healthy": "Sund",
   "status.updateAvailable": "Opdatering tilgængelig",
   "status.rebuildNeeded": "Genbygning påkrævet",
@@ -8,11 +8,11 @@
   "status.degraded": "Kræver opmærksomhed",
   "status.checking": "Tjekker...",
   "pack.summary": "%1 opstrøms · %2 lokale · %3/%4 routere",
-  "empty": "Ingen Opinionated-pakker registreret endnu.",
+  "empty": "Ingen Opinionated AI-pakker registreret endnu.",
   "autoCheck.label": "Auto-tjek:",
   "autoCheck.off": "Fra",
   "action.checkUpdates": "Tjek opdateringer",
-  "action.openApp": "Åbn Opinionated",
+  "action.openApp": "Åbn Opinionated AI",
   "error.checkFailed": "Statushjælper fejlede.",
   "error.badPayload": "Kunne ikke læse pakkestatus."
 }

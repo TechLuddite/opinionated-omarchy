@@ -1,6 +1,6 @@
-# Opinionated (Desktop App)
+# Opinionated AI (Desktop App)
 
-Standalone C++ and Qt 6 Quick desktop interface for browsing read-only Opinionated knowledge packs (`upstream.db`), managing writable local SQLite entries (`local.db`), creating linked overrides, clones, and notes from upstream records, and running hash/integrity checks and upstream updates.
+Standalone C++ and Qt 6 Quick desktop interface for browsing read-only Opinionated AI knowledge packs (`upstream.db`), managing writable local SQLite entries (`local.db`), creating linked overrides, clones, and notes from upstream records, and running hash/integrity checks and upstream updates.
 
 Follows Omarchy's active theme (`colors.toml`, light and dark), Hyprland corner rounding, and language settings live, and supports multiple registered dual-DB packs via `~/.local/share/opinionated/registry.db`.
 
@@ -12,7 +12,7 @@ cd app
 cmake --install build --prefix ~/.local
 ```
 
-Launch from the Omarchy app launcher (`Super + Space` -> `Opinionated`) or from a terminal:
+Launch from the Omarchy app launcher (`Super + Space` -> `Opinionated AI`) or from a terminal:
 
 ```sh
 opinionated                        # open default active pack

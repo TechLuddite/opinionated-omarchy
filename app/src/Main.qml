@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 620
     minimumHeight: 480
     visible: true
-    title: qsTr("Opinionated")
+    title: qsTr("Opinionated AI")
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
@@ -31,6 +31,7 @@ ApplicationWindow {
     // 0 = Upstream (RO), 1 = Local (RW), 2 = Maintenance & Packs
     property int mode: initialTab === "local" ? 1 : (initialTab === "maintenance" ? 2 : 0)
     property bool compactDetailOpen: false
+    property int draftReturnMode: -1
 
     // Local editor form state
     property bool localEditingNew: false
@@ -51,9 +52,68 @@ ApplicationWindow {
         || (activeFocusItem instanceof TextInput)
         || (activeFocusItem instanceof TextEdit)
 
+    // Unified Omarchy button: strictly centered horizontally and vertically on every page.
+    component UiBtn: Button {
+        id: ctrl
+        property bool accentFill: false
+        property bool subtle: false
+        property bool destructive: false
+        property bool compact: false
+
+        implicitHeight: compact ? 30 : 36
+        topPadding: 0
+        bottomPadding: 0
+        leftPadding: compact ? 8 : 14
+        rightPadding: compact ? 8 : 14
+        topInset: 0
+        bottomInset: 0
+        leftInset: 0
+        rightInset: 0
+        hoverEnabled: true
+
+        background: Rectangle {
+            radius: Math.min(ctrl.compact ? 4 : 6, theme.radius)
+            color: {
+                if (!ctrl.enabled)
+                    return Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.35)
+                if (ctrl.accentFill)
+                    return ctrl.down ? Qt.darker(theme.accent, 1.12)
+                        : (ctrl.hovered ? Qt.lighter(theme.accent, 1.07) : theme.accent)
+                if (ctrl.subtle)
+                    return ctrl.down ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.7)
+                        : (ctrl.hovered ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.45) : "transparent")
+                return ctrl.down ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.85)
+                    : (ctrl.hovered ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.55) : win.surfaceColor)
+            }
+            border.width: (ctrl.accentFill || ctrl.subtle) ? 0 : 1
+            border.color: ctrl.destructive ? win.dangerColor : win.borderColor
+        }
+
+        contentItem: Label {
+            text: ctrl.text
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            font.pixelSize: ctrl.compact ? 12 : 13
+            font.bold: ctrl.accentFill
+            color: {
+                if (!ctrl.enabled)
+                    return win.mutedColor
+                if (ctrl.accentFill)
+                    return theme.accentForeground
+                if (ctrl.destructive)
+                    return win.dangerColor
+                return theme.foreground
+            }
+            opacity: ctrl.enabled ? 1.0 : 0.65
+        }
+    }
+
     function loadLocalEditorFromSelection() {
         var sel = backend.selectedLocal
         localEditingNew = false
+        draftReturnMode = -1
         if (!sel || !sel.id) {
             editId = ""
             editKind = "override"
@@ -79,7 +139,8 @@ ApplicationWindow {
         editDirty = false
     }
 
-    function startNewLocalEntry(draft) {
+    function startNewLocalEntry(draft, returnMode) {
+        draftReturnMode = (returnMode !== undefined && returnMode >= 0) ? returnMode : -1
         localEditingNew = true
         editId = draft ? (draft.id || "") : ""
         editKind = draft ? (draft.kind || "logbook") : "logbook"
@@ -99,7 +160,19 @@ ApplicationWindow {
     function startFromUpstream(draftMode) {
         var draft = backend.draftFromUpstream(backend.selectedUpstreamId, draftMode)
         if (draft && draft.title)
-            startNewLocalEntry(draft)
+            startNewLocalEntry(draft, 0)
+    }
+
+    function cancelLocalEdit() {
+        var backTo = draftReturnMode
+        loadLocalEditorFromSelection()
+        focusSink.forceActiveFocus()
+        if (backTo >= 0) {
+            win.mode = backTo
+            win.compactDetailOpen = win.compactWidth
+        } else if (win.compactWidth && editId === "") {
+            win.compactDetailOpen = false
+        }
     }
 
     function saveCurrentLocal() {
@@ -111,6 +184,7 @@ ApplicationWindow {
         )
         if (savedId !== "") {
             localEditingNew = false
+            draftReturnMode = -1
             editId = savedId
             editDirty = false
         }
@@ -174,8 +248,19 @@ ApplicationWindow {
                 localSearchField.forceActiveFocus()
         }
     }
-    Shortcut { sequence: "Ctrl+N"; onActivated: win.startNewLocalEntry(null) }
+    Shortcut { sequence: "Ctrl+N"; onActivated: win.startNewLocalEntry(null, -1) }
     Shortcut { sequence: "Ctrl+S"; enabled: win.mode === 1; onActivated: win.saveCurrentLocal() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: !helpPopup.opened && !addPackDialog.opened && !deleteConfirmDialog.opened
+            && ((win.mode === 1 && (win.localEditingNew || win.editDirty)) || win.compactDetailOpen)
+        onActivated: {
+            if (win.mode === 1 && (win.localEditingNew || win.editDirty))
+                win.cancelLocalEdit()
+            else if (win.compactDetailOpen)
+                win.compactDetailOpen = false
+        }
+    }
     Shortcut {
         sequence: "Up"
         enabled: !win.typing && win.mode < 2
@@ -208,11 +293,12 @@ ApplicationWindow {
     }
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: helpPopup.open() }
     Shortcut { sequence: "F1"; onActivated: helpPopup.open() }
-    Shortcut { sequence: "Escape"; enabled: win.compactDetailOpen && !win.typing; onActivated: win.compactDetailOpen = false }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
 
     Item {
+        id: focusSink
+        focus: true
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
@@ -221,7 +307,7 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Top toolbar modeled on Odin2-Portal-Hardware's clean responsive header
+            // Top toolbar
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: headerCol.implicitHeight + 20
@@ -240,7 +326,6 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 12
 
-                        // Title, pack selector, and concise live health subtitle
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -251,7 +336,7 @@ ApplicationWindow {
                                 spacing: 8
 
                                 Label {
-                                    text: qsTr("Opinionated")
+                                    text: qsTr("Opinionated AI")
                                     textFormat: Text.PlainText
                                     font.pixelSize: 18
                                     font.bold: true
@@ -270,7 +355,7 @@ ApplicationWindow {
                                     objectName: "packSelector"
                                     visible: backend.packs.length > 1
                                     Layout.preferredWidth: 160
-                                    implicitHeight: 30
+                                    implicitHeight: 32
                                     model: backend.packs
                                     textRole: "name"
                                     currentIndex: {
@@ -326,7 +411,7 @@ ApplicationWindow {
 
                         // Segmented 3-mode switcher
                         RowLayout {
-                            spacing: 4
+                            spacing: 6
 
                             Repeater {
                                 model: [
@@ -335,31 +420,27 @@ ApplicationWindow {
                                     { idx: 2, obj: "tabMaintenance", label: qsTr("Maintenance") }
                                 ]
 
-                                delegate: Button {
+                                delegate: UiBtn {
                                     required property var modelData
                                     objectName: modelData.obj
-                                    highlighted: win.mode === modelData.idx
-                                    flat: win.mode !== modelData.idx
-                                    Material.roundedScale: theme.radius
+                                    text: modelData.label
+                                    accentFill: win.mode === modelData.idx
+                                    subtle: win.mode !== modelData.idx
                                     onClicked: {
+                                        focusSink.forceActiveFocus()
                                         win.mode = modelData.idx
                                         win.compactDetailOpen = false
-                                    }
-                                    contentItem: Label {
-                                        text: modelData.label
-                                        textFormat: Text.PlainText
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        font.bold: win.mode === modelData.idx
-                                        color: win.mode === modelData.idx ? theme.accentForeground : theme.foreground
                                     }
                                 }
                             }
 
-                            ToolButton {
+                            UiBtn {
                                 objectName: "helpButton"
                                 text: "?"
-                                Material.roundedScale: theme.radius
+                                subtle: true
+                                Layout.preferredWidth: 34
+                                leftPadding: 0
+                                rightPadding: 0
                                 onClicked: helpPopup.open()
                             }
                         }
@@ -389,15 +470,15 @@ ApplicationWindow {
                         // Left upstream list pane
                         Rectangle {
                             visible: !win.compactWidth || !win.compactDetailOpen
-                            Layout.preferredWidth: win.compactWidth ? win.width : 340
+                            Layout.preferredWidth: win.compactWidth ? win.width : 350
                             Layout.fillWidth: win.compactWidth
                             Layout.fillHeight: true
                             color: win.surfaceColor
 
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 8
+                                anchors.margins: 12
+                                spacing: 10
 
                                 TextField {
                                     id: upstreamSearchField
@@ -411,49 +492,31 @@ ApplicationWindow {
                                 // Source section buttons (Corpus / Skills / Assets)
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    spacing: 6
 
-                                    Button {
+                                    UiBtn {
                                         Layout.fillWidth: true
                                         visible: backend.hasProblems
-                                        highlighted: backend.upstreamSection === "corpus"
-                                        flat: backend.upstreamSection !== "corpus"
-                                        Material.roundedScale: theme.radius
+                                        text: qsTr("Corpus")
+                                        accentFill: backend.upstreamSection === "corpus"
+                                        subtle: backend.upstreamSection !== "corpus"
                                         onClicked: backend.upstreamSection = "corpus"
-                                        contentItem: Label {
-                                            text: qsTr("Corpus")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: backend.upstreamSection === "corpus" ? theme.accentForeground : theme.foreground
-                                        }
                                     }
-                                    Button {
+                                    UiBtn {
                                         Layout.fillWidth: true
                                         visible: backend.hasSkills
-                                        highlighted: backend.upstreamSection === "skills"
-                                        flat: backend.upstreamSection !== "skills"
-                                        Material.roundedScale: theme.radius
+                                        text: qsTr("Skills")
+                                        accentFill: backend.upstreamSection === "skills"
+                                        subtle: backend.upstreamSection !== "skills"
                                         onClicked: backend.upstreamSection = "skills"
-                                        contentItem: Label {
-                                            text: qsTr("Skills")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: backend.upstreamSection === "skills" ? theme.accentForeground : theme.foreground
-                                        }
                                     }
-                                    Button {
+                                    UiBtn {
                                         Layout.fillWidth: true
                                         visible: backend.hasAssets
-                                        highlighted: backend.upstreamSection === "assets"
-                                        flat: backend.upstreamSection !== "assets"
-                                        Material.roundedScale: theme.radius
+                                        text: qsTr("Assets")
+                                        accentFill: backend.upstreamSection === "assets"
+                                        subtle: backend.upstreamSection !== "assets"
                                         onClicked: backend.upstreamSection = "assets"
-                                        contentItem: Label {
-                                            text: qsTr("Assets")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: backend.upstreamSection === "assets" ? theme.accentForeground : theme.foreground
-                                        }
                                     }
                                 }
 
@@ -461,7 +524,7 @@ ApplicationWindow {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     visible: backend.upstreamSection === "corpus" && backend.hasProblems
-                                    spacing: 6
+                                    spacing: 8
 
                                     ComboBox {
                                         Layout.fillWidth: true
@@ -481,7 +544,7 @@ ApplicationWindow {
                                     }
 
                                     ComboBox {
-                                        Layout.preferredWidth: 138
+                                        Layout.preferredWidth: 140
                                         model: [
                                             { key: "", label: qsTr("All status") },
                                             { key: "ok", label: qsTr("Audited ok") },
@@ -516,12 +579,15 @@ ApplicationWindow {
                                         spacing: 3
                                         model: backend.upstreamItems
                                         delegate: Rectangle {
+                                            id: upRow
                                             required property int index
                                             required property var modelData
                                             width: ListView.view.width
                                             height: 54
                                             radius: Math.min(4, theme.radius)
-                                            color: modelData.id === backend.selectedUpstreamId ? win.borderColor : "transparent"
+                                            color: modelData.id === backend.selectedUpstreamId
+                                                ? win.borderColor
+                                                : (upRowMouse.containsMouse ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.35) : "transparent")
 
                                             RowLayout {
                                                 anchors.fill: parent
@@ -563,7 +629,10 @@ ApplicationWindow {
                                             }
 
                                             MouseArea {
+                                                id: upRowMouse
                                                 anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
                                                     upstreamList.currentIndex = index
                                                     backend.selectUpstream(modelData.id)
@@ -604,16 +673,14 @@ ApplicationWindow {
                                 anchors.margins: 18
                                 spacing: 12
 
-                                // Action strip
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
                                     visible: !!backend.selectedUpstream.id
 
-                                    Button {
+                                    UiBtn {
                                         visible: win.compactWidth
-                                        flat: true
-                                        Material.roundedScale: theme.radius
+                                        subtle: true
                                         text: qsTr("Back")
                                         onClicked: win.compactDetailOpen = false
                                     }
@@ -627,42 +694,24 @@ ApplicationWindow {
                                         color: win.mutedColor
                                     }
 
-                                    Button {
+                                    UiBtn {
                                         objectName: "createOverrideBtn"
                                         visible: backend.selectedUpstream.kind !== "asset"
-                                        highlighted: true
-                                        Material.roundedScale: theme.radius
+                                        accentFill: true
+                                        text: qsTr("Override")
                                         onClicked: win.startFromUpstream("override")
-                                        contentItem: Label {
-                                            text: qsTr("Override")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: theme.accentForeground
-                                        }
                                     }
-                                    Button {
+                                    UiBtn {
                                         objectName: "cloneLocalBtn"
                                         visible: backend.selectedUpstream.kind !== "asset"
-                                        Material.roundedScale: theme.radius
+                                        text: qsTr("Clone")
                                         onClicked: win.startFromUpstream("clone")
-                                        contentItem: Label {
-                                            text: qsTr("Clone")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: theme.foreground
-                                        }
                                     }
-                                    Button {
+                                    UiBtn {
                                         objectName: "addNoteBtn"
                                         visible: backend.selectedUpstream.kind !== "asset"
-                                        Material.roundedScale: theme.radius
+                                        text: qsTr("Add Note")
                                         onClicked: win.startFromUpstream("note")
-                                        contentItem: Label {
-                                            text: qsTr("Add Note")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: theme.foreground
-                                        }
                                     }
                                 }
 
@@ -670,7 +719,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     contentWidth: width
-                                    contentHeight: upDetailCol.implicitHeight
+                                    contentHeight: upDetailCol.implicitHeight + 12
                                     clip: true
                                     visible: !!backend.selectedUpstream.id
                                     ScrollBar.vertical: ScrollBar {}
@@ -691,7 +740,6 @@ ApplicationWindow {
                                             color: theme.foreground
                                         }
 
-                                        // Metadata & provenance strip
                                         Flow {
                                             Layout.fillWidth: true
                                             spacing: 6
@@ -726,7 +774,6 @@ ApplicationWindow {
                                             }
                                         }
 
-                                        // Danger callout
                                         Rectangle {
                                             Layout.fillWidth: true
                                             visible: !!(backend.selectedUpstream.danger && backend.selectedUpstream.danger !== "")
@@ -734,7 +781,7 @@ ApplicationWindow {
                                             color: win.surfaceColor
                                             border.color: win.dangerColor
                                             border.width: 1.5
-                                            implicitHeight: dangerCol.implicitHeight + 18
+                                            implicitHeight: dangerCol.implicitHeight + 20
 
                                             ColumnLayout {
                                                 id: dangerCol
@@ -758,7 +805,6 @@ ApplicationWindow {
                                             }
                                         }
 
-                                        // Linked local entries strip
                                         Rectangle {
                                             Layout.fillWidth: true
                                             visible: backend.selectedUpstream.linkedLocal && backend.selectedUpstream.linkedLocal.length > 0
@@ -766,13 +812,13 @@ ApplicationWindow {
                                             color: win.surfaceColor
                                             border.color: theme.accent
                                             border.width: 1
-                                            implicitHeight: linkedCol.implicitHeight + 16
+                                            implicitHeight: linkedCol.implicitHeight + 20
 
                                             ColumnLayout {
                                                 id: linkedCol
                                                 anchors.fill: parent
                                                 anchors.margins: 10
-                                                spacing: 6
+                                                spacing: 8
                                                 Label {
                                                     text: qsTr("Linked Local Entries")
                                                     textFormat: Text.PlainText
@@ -785,20 +831,15 @@ ApplicationWindow {
                                                     spacing: 6
                                                     Repeater {
                                                         model: backend.selectedUpstream.linkedLocal || []
-                                                        delegate: Button {
+                                                        delegate: UiBtn {
                                                             required property var modelData
-                                                            Material.roundedScale: theme.radius
+                                                            compact: true
+                                                            text: "[" + (modelData.relation || modelData.kind) + "] " + modelData.title
                                                             onClicked: {
                                                                 backend.selectLocal(modelData.id)
                                                                 win.loadLocalEditorFromSelection()
                                                                 win.mode = 1
                                                                 win.compactDetailOpen = true
-                                                            }
-                                                            contentItem: Label {
-                                                                text: "[" + (modelData.relation || modelData.kind) + "] " + modelData.title
-                                                                textFormat: Text.PlainText
-                                                                font.pixelSize: 12
-                                                                color: theme.foreground
                                                             }
                                                         }
                                                     }
@@ -873,11 +914,11 @@ ApplicationWindow {
                                                 radius: Math.min(6, theme.radius)
                                                 color: win.surfaceColor
                                                 border.color: win.borderColor
-                                                implicitHeight: fixText.implicitHeight + 20
+                                                implicitHeight: fixText.implicitHeight + 22
                                                 TextEdit {
                                                     id: fixText
                                                     anchors.fill: parent
-                                                    anchors.margins: 10
+                                                    anchors.margins: 11
                                                     readOnly: true
                                                     selectByMouse: true
                                                     wrapMode: TextEdit.Wrap
@@ -904,6 +945,32 @@ ApplicationWindow {
                                                 wrapMode: Text.Wrap
                                                 color: theme.foreground
                                             }
+
+                                            Label {
+                                                visible: backend.selectedUpstream.sources && backend.selectedUpstream.sources.length > 0
+                                                text: qsTr("SOURCES")
+                                                textFormat: Text.PlainText
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                                color: win.mutedColor
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                visible: backend.selectedUpstream.sources && backend.selectedUpstream.sources.length > 0
+                                                spacing: 3
+                                                Repeater {
+                                                    model: backend.selectedUpstream.sources || []
+                                                    delegate: Label {
+                                                        required property string modelData
+                                                        Layout.fillWidth: true
+                                                        text: modelData
+                                                        textFormat: Text.PlainText
+                                                        wrapMode: Text.WrapAnywhere
+                                                        font.pixelSize: 12
+                                                        color: win.mutedColor
+                                                    }
+                                                }
+                                            }
                                         }
 
                                         // Skill doc or Asset body
@@ -913,12 +980,12 @@ ApplicationWindow {
                                             radius: Math.min(6, theme.radius)
                                             color: win.surfaceColor
                                             border.color: win.borderColor
-                                            implicitHeight: bodyPreview.implicitHeight + 20
+                                            implicitHeight: bodyPreview.implicitHeight + 22
 
                                             TextEdit {
                                                 id: bodyPreview
                                                 anchors.fill: parent
-                                                anchors.margins: 10
+                                                anchors.margins: 11
                                                 readOnly: true
                                                 selectByMouse: true
                                                 wrapMode: TextEdit.Wrap
@@ -955,19 +1022,19 @@ ApplicationWindow {
                         // Left local list pane
                         Rectangle {
                             visible: !win.compactWidth || !win.compactDetailOpen
-                            Layout.preferredWidth: win.compactWidth ? win.width : 330
+                            Layout.preferredWidth: win.compactWidth ? win.width : 350
                             Layout.fillWidth: win.compactWidth
                             Layout.fillHeight: true
                             color: win.surfaceColor
 
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 8
+                                anchors.margins: 12
+                                spacing: 10
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 6
+                                    spacing: 8
 
                                     TextField {
                                         id: localSearchField
@@ -978,23 +1045,18 @@ ApplicationWindow {
                                         onTextChanged: backend.localSearch = text
                                     }
 
-                                    Button {
+                                    UiBtn {
                                         objectName: "newLocalBtn"
-                                        highlighted: true
-                                        Material.roundedScale: theme.radius
-                                        onClicked: win.startNewLocalEntry(null)
-                                        contentItem: Label {
-                                            text: qsTr("+ New")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: theme.accentForeground
-                                        }
+                                        accentFill: true
+                                        text: qsTr("+ New")
+                                        onClicked: win.startNewLocalEntry(null, -1)
                                     }
                                 }
 
-                                Flow {
+                                // Single crisp row for all 5 kind filters
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 2
+                                    spacing: 4
 
                                     Repeater {
                                         model: [
@@ -1004,20 +1066,16 @@ ApplicationWindow {
                                             { key: "device", label: qsTr("Device") },
                                             { key: "archived", label: qsTr("Archived") }
                                         ]
-                                        delegate: Button {
+                                        delegate: UiBtn {
                                             required property var modelData
-                                            highlighted: backend.localKindFilter === modelData.key
-                                            flat: backend.localKindFilter !== modelData.key
-                                            leftPadding: 8
-                                            rightPadding: 8
-                                            Material.roundedScale: theme.radius
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            leftPadding: 4
+                                            rightPadding: 4
+                                            text: modelData.label
+                                            accentFill: backend.localKindFilter === modelData.key
+                                            subtle: backend.localKindFilter !== modelData.key
                                             onClicked: backend.localKindFilter = modelData.key
-                                            contentItem: Label {
-                                                text: modelData.label
-                                                textFormat: Text.PlainText
-                                                font.pixelSize: 12
-                                                color: backend.localKindFilter === modelData.key ? theme.accentForeground : theme.foreground
-                                            }
                                         }
                                     }
                                 }
@@ -1034,12 +1092,15 @@ ApplicationWindow {
                                         spacing: 3
                                         model: backend.localItems
                                         delegate: Rectangle {
+                                            id: locRow
                                             required property int index
                                             required property var modelData
                                             width: ListView.view.width
                                             height: 54
                                             radius: Math.min(4, theme.radius)
-                                            color: (!win.localEditingNew && modelData.id === backend.selectedLocalId) ? win.borderColor : "transparent"
+                                            color: (!win.localEditingNew && modelData.id === backend.selectedLocalId)
+                                                ? win.borderColor
+                                                : (locRowMouse.containsMouse ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.35) : "transparent")
 
                                             ColumnLayout {
                                                 anchors.fill: parent
@@ -1070,10 +1131,14 @@ ApplicationWindow {
                                             }
 
                                             MouseArea {
+                                                id: locRowMouse
                                                 anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
                                                     localList.currentIndex = index
                                                     win.localEditingNew = false
+                                                    win.draftReturnMode = -1
                                                     backend.selectLocal(modelData.id)
                                                     win.loadLocalEditorFromSelection()
                                                     if (win.compactWidth)
@@ -1114,16 +1179,15 @@ ApplicationWindow {
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 18
-                                spacing: 10
+                                spacing: 12
 
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
 
-                                    Button {
+                                    UiBtn {
                                         visible: win.compactWidth
-                                        flat: true
-                                        Material.roundedScale: theme.radius
+                                        subtle: true
                                         text: qsTr("Back")
                                         onClicked: win.compactDetailOpen = false
                                     }
@@ -1133,48 +1197,41 @@ ApplicationWindow {
                                         textFormat: Text.PlainText
                                         font.pixelSize: 16
                                         font.bold: true
+                                        elide: Text.ElideRight
                                         color: theme.foreground
                                         text: win.localEditingNew
                                             ? qsTr("New Local Entry")
                                             : (win.editId !== "" ? "local:" + win.editId : qsTr("Local Editor"))
                                     }
 
-                                    Button {
+                                    UiBtn {
+                                        id: cancelLocalBtn
+                                        objectName: "cancelLocalBtn"
+                                        visible: win.localEditingNew || win.editDirty
+                                        text: qsTr("Cancel")
+                                        onClicked: win.cancelLocalEdit()
+                                    }
+
+                                    UiBtn {
                                         id: saveLocalBtn
                                         objectName: "saveLocalBtn"
-                                        highlighted: true
+                                        accentFill: true
                                         enabled: win.editTitle.trim() !== "" && win.editBody.trim() !== ""
-                                        Material.roundedScale: theme.radius
+                                        text: qsTr("Save")
                                         onClicked: win.saveCurrentLocal()
-                                        contentItem: Label {
-                                            text: qsTr("Save")
-                                            textFormat: Text.PlainText
-                                            horizontalAlignment: Text.AlignHCenter
-                                            color: saveLocalBtn.enabled ? theme.accentForeground : win.mutedColor
-                                            opacity: saveLocalBtn.enabled ? 1.0 : 0.7
-                                        }
                                     }
-                                    Button {
+                                    UiBtn {
                                         objectName: "archiveLocalBtn"
                                         visible: !win.localEditingNew && win.editId !== ""
-                                        Material.roundedScale: theme.radius
+                                        text: backend.selectedLocal.active === false ? qsTr("Restore") : qsTr("Archive")
                                         onClicked: backend.setLocalActive(win.editId, !(backend.selectedLocal.active === true))
-                                        contentItem: Label {
-                                            text: backend.selectedLocal.active === false ? qsTr("Restore") : qsTr("Archive")
-                                            textFormat: Text.PlainText
-                                            color: theme.foreground
-                                        }
                                     }
-                                    Button {
+                                    UiBtn {
                                         objectName: "deleteLocalBtn"
                                         visible: !win.localEditingNew && win.editId !== ""
-                                        Material.roundedScale: theme.radius
+                                        destructive: true
+                                        text: qsTr("Delete")
                                         onClicked: deleteConfirmDialog.open()
-                                        contentItem: Label {
-                                            text: qsTr("Delete")
-                                            textFormat: Text.PlainText
-                                            color: win.dangerColor
-                                        }
                                     }
                                 }
 
@@ -1182,14 +1239,17 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     contentWidth: width
-                                    contentHeight: editorForm.implicitHeight
+                                    contentHeight: editorForm.implicitHeight + 24
                                     clip: true
                                     ScrollBar.vertical: ScrollBar {}
 
                                     ColumnLayout {
                                         id: editorForm
                                         width: parent.width
-                                        spacing: 10
+                                        spacing: 14
+
+                                        // Top spacer so Material's floating placeholder never clips at y=0
+                                        Item { Layout.preferredHeight: 6 }
 
                                         RowLayout {
                                             Layout.fillWidth: true
@@ -1199,6 +1259,7 @@ ApplicationWindow {
                                                 id: localKindBox
                                                 objectName: "localKindBox"
                                                 Layout.preferredWidth: 150
+                                                Layout.alignment: Qt.AlignVCenter
                                                 model: ["override", "logbook", "device"]
                                                 currentIndex: Math.max(0, model.indexOf(win.editKind))
                                                 onActivated: function(idx) {
@@ -1211,6 +1272,7 @@ ApplicationWindow {
                                                 id: localIdField
                                                 objectName: "localIdField"
                                                 Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignVCenter
                                                 placeholderText: qsTr("Entry ID (optional, auto-generated)")
                                                 text: win.editId
                                                 readOnly: !win.localEditingNew && win.editId !== ""
@@ -1233,6 +1295,7 @@ ApplicationWindow {
 
                                             TextField {
                                                 Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignVCenter
                                                 placeholderText: qsTr("Linked upstream slug (optional)")
                                                 text: win.editSourceSlug
                                                 onTextEdited: { win.editSourceSlug = text; win.editDirty = true }
@@ -1240,6 +1303,7 @@ ApplicationWindow {
 
                                             ComboBox {
                                                 Layout.preferredWidth: 150
+                                                Layout.alignment: Qt.AlignVCenter
                                                 model: [
                                                     { key: "", label: qsTr("Link: none") },
                                                     { key: "override", label: qsTr("Link: override") },
@@ -1260,19 +1324,15 @@ ApplicationWindow {
                                                 }
                                             }
 
-                                            Button {
+                                            UiBtn {
                                                 visible: win.editSourceSlug.trim() !== ""
-                                                Material.roundedScale: theme.radius
+                                                Layout.alignment: Qt.AlignVCenter
+                                                text: qsTr("View Upstream")
                                                 onClicked: {
                                                     if (backend.openUpstreamBySlug(win.editSourceSlug)) {
                                                         win.mode = 0
                                                         win.compactDetailOpen = true
                                                     }
-                                                }
-                                                contentItem: Label {
-                                                    text: qsTr("View Upstream")
-                                                    textFormat: Text.PlainText
-                                                    color: theme.foreground
                                                 }
                                             }
                                         }
@@ -1291,31 +1351,49 @@ ApplicationWindow {
 
                                             TextField {
                                                 Layout.fillWidth: true
+                                                Layout.preferredWidth: 3
                                                 placeholderText: qsTr("Summary (optional)")
                                                 text: win.editSummary
                                                 onTextEdited: { win.editSummary = text; win.editDirty = true }
                                             }
                                             TextField {
-                                                Layout.preferredWidth: 220
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 2
                                                 placeholderText: qsTr("Tags (space or comma separated)")
                                                 text: win.editTags
                                                 onTextEdited: { win.editTags = text; win.editDirty = true }
                                             }
                                         }
 
-                                        TextArea {
-                                            id: localBodyField
-                                            objectName: "localBodyField"
+                                        // Cleanly framed multiline body editor
+                                        Rectangle {
                                             Layout.fillWidth: true
-                                            Layout.minimumHeight: 220
-                                            placeholderText: qsTr("Body (commands, rules, notes, or cloned guide)")
-                                            wrapMode: TextArea.Wrap
-                                            font.family: "monospace"
-                                            text: win.editBody
-                                            onTextChanged: {
-                                                if (text !== win.editBody) {
-                                                    win.editBody = text
-                                                    win.editDirty = true
+                                            Layout.minimumHeight: 260
+                                            implicitHeight: Math.max(260, localBodyField.implicitHeight + 20)
+                                            radius: Math.min(6, theme.radius)
+                                            color: win.surfaceColor
+                                            border.width: localBodyField.activeFocus ? 2 : 1
+                                            border.color: localBodyField.activeFocus ? theme.accent : win.borderColor
+
+                                            TextArea {
+                                                id: localBodyField
+                                                objectName: "localBodyField"
+                                                anchors.fill: parent
+                                                topPadding: 12
+                                                bottomPadding: 12
+                                                leftPadding: 12
+                                                rightPadding: 12
+                                                background: Item {}
+                                                placeholderText: qsTr("Body (commands, rules, notes, or cloned guide)")
+                                                wrapMode: TextArea.Wrap
+                                                font.family: "monospace"
+                                                color: theme.foreground
+                                                text: win.editBody
+                                                onTextChanged: {
+                                                    if (text !== win.editBody) {
+                                                        win.editBody = text
+                                                        win.editDirty = true
+                                                    }
                                                 }
                                             }
                                         }
@@ -1332,7 +1410,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         anchors.margins: 18
                         contentWidth: width
-                        contentHeight: maintCol.implicitHeight
+                        contentHeight: maintCol.implicitHeight + 12
                         clip: true
                         ScrollBar.vertical: ScrollBar {}
 
@@ -1341,7 +1419,6 @@ ApplicationWindow {
                             width: parent.width
                             spacing: 14
 
-                            // Status cards grid
                             GridLayout {
                                 Layout.fillWidth: true
                                 columns: win.compactWidth ? 1 : 2
@@ -1372,17 +1449,12 @@ ApplicationWindow {
                                                 font.bold: true
                                                 color: theme.foreground
                                             }
-                                            Button {
-                                                flat: true
+                                            UiBtn {
+                                                compact: true
+                                                subtle: true
                                                 visible: !!(backend.packStatus.upstreamSha256 && backend.packStatus.upstreamSha256 !== "")
-                                                Material.roundedScale: theme.radius
+                                                text: qsTr("Copy SHA")
                                                 onClicked: backend.copyToClipboard(backend.packStatus.upstreamSha256)
-                                                contentItem: Label {
-                                                    text: qsTr("Copy SHA")
-                                                    textFormat: Text.PlainText
-                                                    font.pixelSize: 11
-                                                    color: win.mutedColor
-                                                }
                                             }
                                         }
                                         Label {
@@ -1486,50 +1558,43 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 spacing: 8
 
-                                Button {
+                                UiBtn {
                                     objectName: "verifyHashBtn"
                                     enabled: !backend.busy
-                                    Material.roundedScale: theme.radius
+                                    text: qsTr("Verify Hash & Integrity")
                                     onClicked: backend.runVerifyHash()
-                                    contentItem: Label { text: qsTr("Verify Hash & Integrity"); textFormat: Text.PlainText; color: theme.foreground }
                                 }
-                                Button {
+                                UiBtn {
                                     objectName: "checkUpdatesBtn"
                                     enabled: !backend.busy
-                                    highlighted: true
-                                    Material.roundedScale: theme.radius
+                                    accentFill: true
+                                    text: qsTr("Check Upstream Updates")
                                     onClicked: backend.runCheckUpdates()
-                                    contentItem: Label { text: qsTr("Check Upstream Updates"); textFormat: Text.PlainText; color: theme.accentForeground }
                                 }
-                                Button {
+                                UiBtn {
                                     enabled: !backend.busy
-                                    Material.roundedScale: theme.radius
+                                    text: qsTr("Rebuild & Apply")
                                     onClicked: backend.runApplyUpdate(false)
-                                    contentItem: Label { text: qsTr("Rebuild & Apply"); textFormat: Text.PlainText; color: theme.foreground }
                                 }
-                                Button {
+                                UiBtn {
                                     enabled: !backend.busy
-                                    Material.roundedScale: theme.radius
+                                    text: qsTr("Pull & Rebuild")
                                     onClicked: backend.runApplyUpdate(true)
-                                    contentItem: Label { text: qsTr("Pull & Rebuild"); textFormat: Text.PlainText; color: theme.foreground }
                                 }
-                                Button {
+                                UiBtn {
                                     enabled: !backend.busy
-                                    Material.roundedScale: theme.radius
+                                    text: qsTr("Refresh Device Snapshot")
                                     onClicked: backend.runDiscoverSave()
-                                    contentItem: Label { text: qsTr("Refresh Device Snapshot"); textFormat: Text.PlainText; color: theme.foreground }
                                 }
-                                Button {
+                                UiBtn {
                                     enabled: !backend.busy
-                                    Material.roundedScale: theme.radius
+                                    text: qsTr("Install Skill Routers")
                                     onClicked: backend.runReinstallRouters()
-                                    contentItem: Label { text: qsTr("Install Skill Routers"); textFormat: Text.PlainText; color: theme.foreground }
                                 }
-                                Button {
+                                UiBtn {
                                     enabled: !backend.busy
-                                    Material.roundedScale: theme.radius
+                                    text: qsTr("+ Register Pack")
                                     onClicked: addPackDialog.open()
-                                    contentItem: Label { text: qsTr("+ Register Pack"); textFormat: Text.PlainText; color: theme.foreground }
                                 }
                             }
 
@@ -1539,16 +1604,16 @@ ApplicationWindow {
                                 radius: Math.min(6, theme.radius)
                                 color: win.surfaceColor
                                 border.color: win.borderColor
-                                implicitHeight: packsCol.implicitHeight + 20
+                                implicitHeight: packsCol.implicitHeight + 24
 
                                 ColumnLayout {
                                     id: packsCol
                                     anchors.fill: parent
                                     anchors.margins: 12
-                                    spacing: 6
+                                    spacing: 8
 
                                     Label {
-                                        text: qsTr("Registered Opinionated Packs (%1)").arg(backend.packs.length)
+                                        text: qsTr("Registered Opinionated AI Packs (%1)").arg(backend.packs.length)
                                         textFormat: Text.PlainText
                                         font.bold: true
                                         color: theme.foreground
@@ -1568,27 +1633,20 @@ ApplicationWindow {
                                                 color: theme.foreground
                                                 text: modelData.name + " (" + modelData.id + ")  ·  " + modelData.upstreamDb
                                             }
-                                            Button {
-                                                flat: true
+                                            UiBtn {
+                                                compact: true
+                                                subtle: true
                                                 enabled: modelData.id !== backend.activePackId
-                                                Material.roundedScale: theme.radius
+                                                text: modelData.id === backend.activePackId ? qsTr("Active") : qsTr("Switch")
                                                 onClicked: backend.selectPack(modelData.id)
-                                                contentItem: Label {
-                                                    text: modelData.id === backend.activePackId ? qsTr("Active") : qsTr("Switch")
-                                                    textFormat: Text.PlainText
-                                                    color: modelData.id === backend.activePackId ? theme.accent : theme.foreground
-                                                }
                                             }
-                                            Button {
-                                                flat: true
+                                            UiBtn {
+                                                compact: true
+                                                subtle: true
+                                                destructive: true
                                                 visible: backend.packs.length > 1
-                                                Material.roundedScale: theme.radius
+                                                text: qsTr("Remove")
                                                 onClicked: backend.removePack(modelData.id)
-                                                contentItem: Label {
-                                                    text: qsTr("Remove")
-                                                    textFormat: Text.PlainText
-                                                    color: win.dangerColor
-                                                }
                                             }
                                         }
                                     }
@@ -1598,17 +1656,17 @@ ApplicationWindow {
                             // Live backend command output log
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: 170
+                                Layout.minimumHeight: 180
                                 radius: Math.min(6, theme.radius)
                                 color: win.surfaceColor
                                 border.color: win.borderColor
-                                implicitHeight: Math.max(170, logCol.implicitHeight + 20)
+                                implicitHeight: Math.max(180, logCol.implicitHeight + 24)
 
                                 ColumnLayout {
                                     id: logCol
                                     anchors.fill: parent
                                     anchors.margins: 12
-                                    spacing: 6
+                                    spacing: 8
 
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -1621,11 +1679,11 @@ ApplicationWindow {
                                                 ? qsTr("Running: %1...").arg(backend.busyAction)
                                                 : qsTr("Backend Output")
                                         }
-                                        Button {
-                                            flat: true
-                                            Material.roundedScale: theme.radius
+                                        UiBtn {
+                                            compact: true
+                                            subtle: true
+                                            text: qsTr("Clear")
                                             onClicked: backend.clearLog()
-                                            contentItem: Label { text: qsTr("Clear"); textFormat: Text.PlainText; color: win.mutedColor }
                                         }
                                     }
 
@@ -1649,10 +1707,17 @@ ApplicationWindow {
                 }
             }
 
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.borderColor
+                opacity: 0.45
+            }
+
             // Bottom subtle status bar (fixed height so nothing shifts layout)
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 26
+                Layout.preferredHeight: 28
                 color: win.surfaceColor
 
                 RowLayout {
@@ -1668,7 +1733,7 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         text: backend.busy
                             ? qsTr("Working: %1...").arg(backend.busyAction)
-                            : (backend.notice !== "" ? backend.notice : qsTr("1/2/3 tabs · / search · Ctrl+N new · Ctrl+S save · ? help"))
+                            : (backend.notice !== "" ? backend.notice : qsTr("1/2/3 tabs · / search · Ctrl+N new · Ctrl+S save · Esc cancel · ? help"))
                     }
                 }
             }
@@ -1681,7 +1746,7 @@ ApplicationWindow {
         objectName: "addPackDialog"
         anchors.centerIn: Overlay.overlay
         modal: true
-        title: qsTr("Register Opinionated Pack")
+        title: qsTr("Register Opinionated AI Pack")
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
@@ -1705,7 +1770,7 @@ ApplicationWindow {
 
         ColumnLayout {
             implicitWidth: 440
-            spacing: 8
+            spacing: 12
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
@@ -1767,7 +1832,7 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            implicitWidth: 360
+            implicitWidth: 370
             spacing: 6
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
@@ -1784,6 +1849,7 @@ ApplicationWindow {
             Label { text: qsTr("Up / Down  Move through list"); textFormat: Text.PlainText; color: theme.foreground }
             Label { text: qsTr("Ctrl+N  Create new local entry"); textFormat: Text.PlainText; color: theme.foreground }
             Label { text: qsTr("Ctrl+S  Save active local entry"); textFormat: Text.PlainText; color: theme.foreground }
+            Label { text: qsTr("Esc  Cancel draft or close detail"); textFormat: Text.PlainText; color: theme.foreground }
             Label { text: qsTr("? or F1  Show this help"); textFormat: Text.PlainText; color: theme.foreground }
             Label { text: qsTr("Q or Ctrl+Q  Quit"); textFormat: Text.PlainText; color: theme.foreground }
         }

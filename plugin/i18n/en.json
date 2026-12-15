@@ -1,6 +1,6 @@
 {
-  "title": "Opinionated",
-  "tooltip.prefix": "Opinionated",
+  "title": "Opinionated AI",
+  "tooltip.prefix": "Opinionated AI",
   "status.healthy": "Healthy",
   "status.updateAvailable": "Update available",
   "status.rebuildNeeded": "Rebuild needed",
@@ -8,11 +8,11 @@
   "status.degraded": "Attention needed",
   "status.checking": "Checking...",
   "pack.summary": "%1 upstream · %2 local · %3/%4 routers",
-  "empty": "No Opinionated packs registered yet.",
+  "empty": "No Opinionated AI packs registered yet.",
   "autoCheck.label": "Auto-check:",
   "autoCheck.off": "Off",
   "action.checkUpdates": "Check updates",
-  "action.openApp": "Open Opinionated",
+  "action.openApp": "Open Opinionated AI",
   "error.checkFailed": "Status helper failed to run.",
   "error.badPayload": "Could not parse pack status."
 }

@@ -1,6 +1,6 @@
-# Opinionated Shell Plugin
+# Opinionated AI Shell Plugin
 
-Companion Omarchy bar widget (`io.github.techluddite.opinionated`) for monitoring registered Opinionated dual-DB packs (`upstream.db` + `local.db`), checking for upstream updates on click or an opt-in interval, and launching the `Opinionated` desktop app.
+Companion Omarchy bar widget (`io.github.techluddite.opinionated`) for monitoring registered Opinionated AI dual-DB packs (`upstream.db` + `local.db`), checking for upstream updates on click or an opt-in interval, and launching the `Opinionated AI` desktop app.
 
 ## Install locally
 
