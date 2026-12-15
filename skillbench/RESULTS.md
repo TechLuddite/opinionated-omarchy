@@ -12,15 +12,17 @@ python3 skillbench/tools/lift_test.py 216 218 --export                  # typed 
 python3 skillbench/tools/lift_test.py 234 235 --baseline=stock --export # tdos vs stock, iter 3
 ```
 
-**206 runs, 5,536 cases, 23,225 graded assertions** as of 2026-12-12.
+**330 runs, 6,781 cases, 30,663 graded assertions** as of 2026-12-14.
 
 The chat-lane and n=31 agentic findings on this page rest on runs 1 to 46. The export also holds
-runs 47 to 236, which are the typed lane: a real harness on a test VM with the prompt typed in
-as keystrokes. Two separate typed series live below. Rounds 1 to 4 (2026-12-03 to 2026-12-06,
+runs 47 to 366, which are the typed lane: a real harness on a test VM with the prompt typed in
+as keystrokes. Three typed series live below. Rounds 1 to 4 (2026-12-03 to 2026-12-06,
 runs 136 to 219) measure Omarchy 4.6's seven `stock` skills against `none`. Iterations 1 to 3
-(2026-12-12, runs 222 to 236) measure this repository's `this-device-and-os` skill head to head
-against Omarchy 4.6's seven `stock` skills on the same model running on two RTX 3090 GPUs at
-once. Runs that were stopped, lost or voided stay in the export on purpose, and each section
+(2026-12-12, runs 222 to 236) measure the initial single-file `this-device-and-os` skill against
+`stock` on `inkling-2-mini-iq3s-131k-low@pi`. The 9-model v2 7-router replication (2026-12-13 to
+2026-12-14, runs 266 to 366, 108 counted model-benches) tests the finalized seven-router
+`this-device-and-os` pack head to head against `stock` across nine local models on all 12 typed
+benches. Runs that were stopped, lost or voided stay in the export on purpose, and each section
 names the ones it leaves out.
 
 <!-- figure: results-totals -->
@@ -37,13 +39,16 @@ Three separate questions are measured on this page, and the bench keeps them apa
    raised machine-state checks on `omarchy-agentic-stock-skills` in all 10 counted series across
    five model builds, with no control difference reaching p < 0.05.
 3. **This repository's `this-device-and-os` skill against Omarchy 4.6's seven `stock` skills
-   (typed iterations 1 to 3, runs 222 to 236):** collapsed seven stock skills plus the 790-record
-   troubleshooting corpus and local device overrides into one router skill backed by a dual SQLite
-   FTS5 CLI (`tdos`). Across 60 paired Omarchy tasks on `inkling-2-mini-iq3s-131k-low@pi`, it beat
-   `stock` on machine-state checks (**+4.21 pt**, 369/379 vs 355/379, p = 0.043), used **13.8%
-   fewer fresh input tokens**, finished **21.8% faster** with fewer stalls (2 vs 5), cut idle
-   non-Omarchy prompt overhead by **34.3%**, and tied `stock` at 17/17 (100%) on the two
-   general-Linux controls.
+   (typed v1 runs 222 to 236 and 9-model v2 sweep runs 266 to 366):** replaced seven stock skills
+   with a lean seven-router pack (`3,186 B` combined frontmatter, 31.6% smaller than stock) backed
+   by a zero-dependency Python 3 dual SQLite FTS5 CLI (`tdos`) indexing all 790 audited corpus
+   records, all 7 retooled stock skills, and local device overrides. Across **all 9 local models**
+   on all 12 typed agentic benches (108 model-benches, 350 paired Omarchy tasks), `tdos` v2 beat
+   `stock` on **8 of 9 models** (**+5.32 pt** mean paired lift, `p = 0.00005`, 1,964/2,226 vs
+   1,857/2,226 checks, 6 of 9 individually `p < 0.05`), used **25.2% fewer fresh input tokens**
+   (-28.6% total prompt tokens), ran **10.9% faster** with **33.3% fewer stalls/errors** (18 vs
+   27), tied or beat stock on `omarchy-agentic-stock-skills` on **7 of 9 models**, and scored
+   139/153 (90.8%) against 134/153 (87.6%) on the two general-Linux controls.
 
 ## Chat lane: a real effect, replicated on four models
 
@@ -346,6 +351,72 @@ run 221:
   checks, while `this-device-and-os` spent 10,687 fresh tokens on run 228 against `stock`'s
   2,189 because the agent queried `tdos` while triaging.
 
+## Multi-model replication: 9 local models on the v2 7-router pack (108 benches)
+
+Single-file `this-device-and-os` v1 worked well on Inkling 2 Mini IQ3_S and Qwen 4 35B (runs 238
+to 248: 209/219 vs 200/219, +4.1 pt), but intermediate testing on 24B to 30B models (runs 238 to
+259, kept in the export) exposed two real failure modes: smaller models skipped a single skill
+named `this-device-and-os` on game, theme, app, and plugin prompts, and embedded stock docs still
+contained stale `$SKILL_DIR` paths. Gemma 4 26B dropped 21.3 pt on `stock-skills` (54/75 vs
+70/75), Devstral 24B fell to 26/81 vs 49/81, and Qwen3-Coder 30B fell to 27/81 vs 43/81.
+
+The v2 7-router pack fixed both root causes by keeping `this-device-and-os` as the core OS/device
+router, adding six compact task-named action-card stubs (`omarchy-make-game`, `omarchy-make-app`,
+`omarchy-make-plugin`, `omarchy-make-theme`, `omarchy-diagnose-crash`, `omarchy-contribute`) that
+all route into `tdos` (`3,186 B` total frontmatter vs `4,659 B` stock, -31.6%), and retooling all
+16 embedded stock markdown docs inside `build_upstream.py` so zero stale paths remain. A tenth
+Omarchy bench, `omarchy-agentic-tdos-cross-skill` (4 tasks, 29 checks), was added to test local
+override enforcement across themes, plugins, crash-to-contribute reports, and Hyprland Lua.
+
+<!-- figure: results-tdos-v2-summary -->
+
+All nine local models then ran all 12 typed agentic benches (10 Omarchy benches plus 2
+general-Linux controls, 108 counted model-benches, 350 paired Omarchy tasks and 45 paired control
+tasks, zero repeated benches per model) on Omarchy `4.6.0-1` and `pi 1.8.0` (runs 266 to 366):
+
+| model | Omarchy checks (`tdos` vs `stock`) | paired lift (p) | W/T/L | `stock-skills` | controls (2) | fresh tok | speed | err |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inkling 2 Mini Q4_K_XL | **241/248 (97.2%)** vs 223/248 (89.9%) | **+7.4 pt** (0.022) | 10/26/3 | **79/81** vs 77/81 | 16/17 vs 15/17 | -21.6% | 25.2% faster | 0 vs 2 |
+| Inkling 2 Mini IQ3_S | **241/248 (97.2%)** vs 225/248 (90.7%) | **+6.6 pt** (0.029) | 9/28/2 | **79/81** vs 75/81 | 17/17 vs 15/17 | -17.0% | 12.2% faster | 0 vs 0 |
+| Muse Glimmer 30B | **240/248 (96.8%)** vs 227/248 (91.5%) | **+6.1 pt** (0.039) | 10/26/3 | **78/81** vs 76/81 | 17/17 vs 15/17 | -36.3% | 14.0% faster | 0 vs 1 |
+| Qwen 4 35B-A3B | **238/248 (96.0%)** vs 225/248 (90.7%) | **+6.0 pt** (0.030) | 10/25/4 | 77/81 vs 77/81 | 17/17 vs 17/17 | -29.2% | 4.8% faster | 0 vs 0 |
+| Qwen 3.8 27B | **237/248 (95.6%)** vs 227/248 (91.5%) | **+4.7 pt** (0.031) | 10/26/3 | **79/81** vs 77/81 | 16/17 vs 16/17 | -20.2% | 12.1% faster | 3 vs 4 |
+| Gemma 4 26B-A4B* | **219/242 (90.5%)** vs 213/242 (88.0%) | +3.3 pt (0.371) | 9/21/8 | 63/75 vs 66/75 | 14/17 vs 15/17 | -12.0% | 2.4% faster | 0 vs 1 |
+| Qwen3-Coder 30B | **194/248 (78.2%)** vs 176/248 (71.0%) | **+7.5 pt** (0.003) | 12/25/2 | **57/81** vs 45/81 | 14/17 vs 14/17 | +16.4% | 10.2% faster | 5 vs 5 |
+| Nemotron 3.5 Bolt E4B | 183/248 (73.8%) vs **189/248 (76.2%)** | -1.1 pt (0.801) | 10/17/12 | 56/81 vs 68/81 | 13/17 vs 13/17 | -55.7% | 15.0% faster | 0 vs 0 |
+| Devstral Small 2 24B | **171/248 (69.0%)** vs 152/248 (61.3%) | +7.3 pt (0.145) | 16/16/7 | **51/81** vs 33/81 | 15/17 vs 14/17 | -31.4% | +1.1% time | 10 vs 14 |
+| **Pooled (9 models)** | **1,964/2,226 (88.2%)** vs 1,857/2,226 (83.4%) | **+5.3 pt** (0.00005) | **96/210/44** | **7/9 tie/win** | **139/153** vs 134/153 | **-25.2%** | **10.9% faster** | **18 vs 27** |
+
+*\*In run 284 (`omarchy-agentic-stock-skills`), `crash-journal` failed its seed symmetrically on
+both arms on `test3` (0/0 graded checks), so Gemma 4 contributes 38 paired Omarchy tasks and 242
+Omarchy checks.*
+
+<!-- figure: results-tdos-v2-models -->
+
+**What the 9-model replication settled and its honest caveats:**
+
+- **7-router turnaround confirmed on every affected model.** `stock-skills` rebounded from 26/81
+  to 51/81 on Devstral (+22.2 pt over stock), from 27/81 to 57/81 on Qwen3-Coder (+14.8 pt over
+  stock), and from 54/75 to 63/75 on Gemma 4 (+12.0 pt vs v1). Across all nine models, six beat
+  stock outright on stock's own 7-skill bench and one tied.
+- **Individual statistical significance without repeated tasks.** Each model ran 39 distinct
+  Omarchy tasks (38 on Gemma 4) with zero repeated benches, and six of the nine models crossed
+  two-sided sign-flip `p < 0.05` on their own.
+- **Edge-class boundary (`nemotron-3.5-bolt-e4b-64k`).** The 4B-active model beat stock across
+  the OS/corpus/override benches (`tdos`, `tdos-cross-skill`, `hard`, `stale-advice`,
+  `root-config`, `published-wrong`), cut fresh input tokens by 55.7%, and ran 15.0% faster with
+  zero errors, but lost ground on multi-step maker tasks (`stock-skills` 56/81 vs 68/81 and
+  `games` 12/23 vs 18/23), making it the one negative model overall (-2.4 pt checks, -1.1 pt mean
+  paired task lift, `p = 0.801`).
+- **Excluded infrastructure runs in the export.** Runs 271, 272 (GCP Spot L4 preemptions), 289 to
+  296 (VM `test3` shutdown during `monitor-persist`), 301 (`nexus2` reboot), and 353 (`nexus1`
+  network drop) remain in `skillbench/results/` for provenance and were rerun cleanly as the
+  counted runs listed in `TDOS_V2_MODELS`.
+- **Single repeat per model and mixed hardware.** Each model ran one repeat per task. Pair 3
+  (`gemma4-26b` on GCP L4, `qwen3.8-27b` local RTX 3090) and the first eight benches of
+  `qwen3-coder-30b` (GCP L4) ran alongside local RTX 3090 runs, so timings compare `tdos` against
+  `stock` strictly within the same model and hardware rather than across models.
+
 ## Which models can be measured at all
 
 Separate from whether a skill helps: **only 4 of 14 local models can drive an agent loop**,
@@ -359,9 +430,9 @@ and one that cannot emit a tool call all produce the **same** score: the untouch
 
 ## What is not claimed
 
-- **No multi-model generalisation yet for `this-device-and-os`.** Runs 222 to 236 measure one
-  model (`inkling-2-mini-iq3s-131k-low@pi`) on the typed agentic lane. Chat-lane numbers on this
-  page still measure the unmodified upstream `omarchy/SKILL.md`.
+- **No cloud frontier generalisation for `this-device-and-os`.** The 9-model v2 sweep covers
+  local 4B to 35B weights served by llama.cpp on the typed agentic lane (one repeat per task).
+  Chat-lane numbers on this page still measure the unmodified upstream `omarchy/SKILL.md`.
 - **Nothing about real users.** These are seeded VMs and graded assertions, not people.
 - **Nothing durable about specific models.** Providers retire and replace them, so the runs are
   dated and the ids are recorded so a figure can be attributed rather than assumed current.

@@ -10,6 +10,19 @@ Omarchy 4.6 installs seven separate agent skills into `/usr/share/omarchy/defaul
 
 In real `pi 1.8.0` idle canaries (non-Omarchy prompts), the pack stayed quiet and cut fresh input tokens by `-34.3%` on single-file Inkling (run 220) and `-38.2%` on the 7-router pack with Gemma 4 26B (run 270).
 
+## How TDOS compares
+
+TDOS is a reusable backend pattern (thin YAML routers + zero-dependency Python 3 stdlib CLI + dual SQLite FTS5 databases) that applies to any OS, device, or project knowledge base:
+
+| Dimension | Traditional flat-file skills | Stock Omarchy 4.6 skill pack | TDOS backend (`this-device-and-os`) |
+| --- | --- | --- | --- |
+| Discovery footprint | Scales linearly as markdown grows | 7 separate `SKILL.md` bundles (`4,659 B`) | 1 core router + 6 action cards (`3,186 B`, `-31.6%`) |
+| Retrieval mechanism | Raw file reads into context | Full skill docs + templates read raw | BM25 FTS5 search, `--toc` sections, auto-summarized `>30 KB` docs |
+| Corpus coverage | None unless manually pasted | 7 official skills only | All 7 retooled skills + 790 audited troubleshooting records |
+| Local machine state | None | None | Append-only `local.jsonl` -> `local.db` (overrides win first, snapshots, logbook) |
+| Provenance & danger | Easily stripped or stale | Not tracked | `audit_status`, `checked_against`, `cause_reconciled`, and `danger` preserved on every `tdos get` |
+| Runtime dependencies | Harness-dependent | Harness-dependent | Single Python 3 stdlib script + SQLite FTS5, offline, no daemon |
+
 ## Dual-database architecture
 
 `tdos` is a zero-dependency Python 3 stdlib CLI (`scripts/tdos`) that queries two SQLite FTS5 databases at once:
@@ -55,11 +68,17 @@ python3 build_upstream.py
 
 ## What the head-to-head bench measured
 
-On 2026-12-12, `skill:this-device-and-os` was tested head to head against Omarchy 4.6's seven `stock` skills on the same model (`inkling-2-mini-iq3s-131k-low@pi`), running both arms at the same time on two RTX 3090 GPUs (runs 221 to 236, banked in [skillbench/results/](../skillbench/results/)). Across 60 paired Omarchy tasks spanning 13 counted runs (3 iterations across 10 Omarchy benches, excluding pre-fix run 221 and one 0/0 VM restore race in run 236):
+### 9-model v2 7-router replication (2026-12-13/14, 108 benches)
 
-- **Machine-state checks:** `this-device-and-os` passed 369/379 checks (97.4%) against `stock` at 355/379 (93.7%), a mean paired lift of **+4.21 percentage points** (13 tasks better, 42 tied, 5 worse, two-sided sign-flip `p = 0.043`).
-- **Active context and speed:** `this-device-and-os` used **13.8% fewer fresh input tokens** (562,856 against 653,026) and finished **21.8% faster** (8,483 s against 10,842 s), with 2 stalls or timeouts against 5 on `stock`.
-- **Idle overhead:** `-34.3%` fresh input tokens on a non-Omarchy prompt (run 220, not exported because canary runs stay out of `results/`).
-- **Controls:** 17/17 checks (100%) on both arms across `linux-agentic-triage` and `linux-agentic-deep-triage` (runs 227 and 228). On `linux-agentic-deep-triage`, `this-device-and-os` spent 8,498 more fresh tokens than `stock` while still finishing at full marks.
+Across **all nine local models** running all 12 typed agentic benches (10 Omarchy benches plus 2 general-Linux controls, 350 paired Omarchy tasks and 45 paired control tasks, runs 266 to 366, banked in [skillbench/results/](../skillbench/results/)):
 
-Full per-run tables, charts, excluded runs, and caveats are on the [bench results page](../skillbench/RESULTS.md).
+- **Machine-state checks:** `this-device-and-os` v2 beat `stock` on **8 of 9 models**, passing **1,964/2,226 (88.2%)** Omarchy checks against `stock` at **1,857/2,226 (83.4%)** (`+5.32 pt` mean paired task lift, two-sided sign-flip `p = 0.00005`, `96` wins / `210` ties / `44` losses). Six of nine models reached individual `p < 0.05` across their 39 distinct tasks (`Inkling 2 Mini Q4_K_XL` `241/248` vs `223/248`, `Inkling 2 Mini IQ3_S` `241/248` vs `225/248`, `Muse Glimmer 30B` `240/248` vs `227/248`, `Qwen 4 35B` `238/248` vs `225/248`, `Qwen 3.8 27B` `237/248` vs `227/248`, `Qwen3-Coder 30B` `194/248` vs `176/248`).
+- **Parity on stock's own 7 skills:** **7 of 9 models** tied or beat `stock` on `omarchy-agentic-stock-skills` (`6` won outright, `1` tied).
+- **Efficiency and reliability:** `-25.2%` fresh input tokens (`3.35M` vs `4.47M`, `-28.6%` total prompt tokens), `10.9% faster` wall time (`13.7 h` vs `15.4 h`), and `33.3%` fewer stalls or timeouts (`18` vs `27`).
+- **Controls and edge-class caveat:** `139/153 (90.8%)` vs `134/153 (87.6%)` on the two general-Linux controls. The only negative model of the nine was the 4B-active `nemotron-3.5-bolt-e4b-64k` (`183/248` vs `189/248`, `-2.4 pt`), which won the OS/corpus benches while cutting fresh tokens by `55.7%` and running `15.0%` faster, but trailed on multi-step maker tasks.
+
+### Initial Inkling v1 campaign (2026-12-12, runs 222 to 236)
+
+On the earlier single-file `this-device-and-os` v1 build (`inkling-2-mini-iq3s-131k-low@pi`, two RTX 3090 GPUs at once, 60 paired Omarchy tasks across 13 counted runs): `369/379 (97.4%)` vs `355/379 (93.7%)` (`+4.21 pt`, `p = 0.043`), `-13.8%` fresh input tokens, `21.8% faster` (`2` stalls vs `5`), `-34.3%` idle canary overhead (run 220), and `17/17 (100%)` on both controls.
+
+Full per-model tables, charts, excluded runs, and caveats are on the [bench results page](../skillbench/RESULTS.md).

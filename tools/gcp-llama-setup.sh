@@ -130,7 +130,7 @@ esac
 
 docker pull "$IMAGE"
 docker rm -f llama-bench >/dev/null 2>&1 || true
-docker run -d --name llama-bench --gpus all \
+docker run -d --name llama-bench --restart unless-stopped --gpus all \
   -p 127.0.0.1:8081:8080 \
   -v "$MODELS_DIR:/models:ro" \
   "$IMAGE" \

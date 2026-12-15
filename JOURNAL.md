@@ -1,6 +1,6 @@
 # Journal: handoff
 
-Last updated: 2026-12-12
+Last updated: 2026-12-14
 
 <!-- figure: journal-sessions -->
 
@@ -135,6 +135,19 @@ Last updated: 2026-12-12
 > **State of the record:** every figure on the seven published pages was recomputed on
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
+
+## Session of 2026-12-13/14: 7-router v2 redesign, 9-model 108-bench replication, and site update
+
+Expanded `this-device-and-os` evaluation from one model (`inkling-2-mini-iq3s-131k-low@pi`) to all nine local desktop models (retooling every model to the Omarchy llama.cpp recipe standard), diagnosed why single-file `tdos` v1 hurt 24B to 30B models on maker tasks, landed the 7-router action-card v2 pack (PRs #105 to #108), and ran all nine models across all 12 typed agentic benches (`108` counted model-benches, `350` paired Omarchy tasks and `45` paired control tasks).
+
+**What single-file v1 exposed (runs 238 to 259).** On v1, `qwen4-35b-a3b-iq4xs-64k-low@pi` beat stock cleanly (`209/219` vs `200/219`, `+4.1 pt`, `17/17` controls), but `gemma4-26b-131k-low@pi` dropped `21.3 pt` on `stock-skills` (`54/75` vs `70/75`), `devstral-small-2-24b-64k@pi` fell to `26/81` vs `49/81`, and `qwen3-coder-30b-64k-llamacpp@pi` fell to `27/81` vs `43/81`. Two root causes were confirmed: smaller models skipped a single skill named `this-device-and-os` on game, theme, plugin, and app prompts, and embedded stock markdown docs still held stale `$SKILL_DIR` paths.
+
+**v2 7-router fix and 9-model replication (runs 266 to 366).** Paired `this-device-and-os` with six compact task-named action-card routers (`3,186 B` combined frontmatter vs `4,659 B` stock, `-31.6%`), retooled all 16 embedded stock docs in `build_upstream.py`, added `omarchy-agentic-tdos-cross-skill`, and ran all nine models across all 12 benches (local RTX 3090 + GCP NVIDIA L4, then local RTX 3090 overnight after deleting the cloud VM):
+
+- **Pooled 9 models (10 Omarchy benches, 350 paired tasks):** `1,964/2,226 (88.2%)` on `tdos` v2 vs `1,857/2,226 (83.4%)` on `stock` (`+5.32 pt` mean paired lift, two-sided sign-flip `p = 0.00005`, `8/9` models positive, `96W / 210T / 44L`, `6/9` models individually `p < 0.05`).
+- **`stock-skills` parity:** `7/9` models tied or beat stock on stock's own 7-skill bench (`Inkling Q4_K_XL` `79/81` vs `77/81`, `Inkling IQ3_S` `79/81` vs `75/81`, `Qwen 3.8 27B` `79/81` vs `77/81`, `Muse Glimmer 30B` `78/81` vs `76/81`, `Qwen 4 35B` `77/81` vs `77/81`, `Qwen3-Coder 30B` `57/81` vs `45/81`, `Devstral 24B` `51/81` vs `33/81`).
+- **Efficiency and controls:** `-25.2%` fresh input tokens (`3.35M` vs `4.47M`, `-28.6%` total prompt tokens), `10.9%` faster (`13.7 h` vs `15.4 h`), `33.3%` fewer stalls/errors (`18` vs `27`), and `139/153 (90.8%)` vs `134/153 (87.6%)` on controls. Only the 4B-active `nemotron-3.5-bolt-e4b-64k` trailed overall (`183/248` vs `189/248`, `-2.4 pt`), while still cutting fresh tokens by `55.7%` and running `15.0%` faster.
+- **Banked export and site:** Exported `330` runs, `6,781` cases, and `30,663` grades into `skillbench/results/`, added `results-tdos-v2-summary` and `results-tdos-v2-models` SVG figures, updated the front-page hero panel and cards in `build_site.py`, and added the TDOS comparison table to `opinionated-omarchy/README.md` (`docs/skill.html`).
 
 ## Session of 2026-12-11/12: building this-device-and-os, dual-GPU head-to-head benchmarking, and site polish
 
