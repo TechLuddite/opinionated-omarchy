@@ -550,6 +550,18 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void themeReadsShellFontConfig() {
+        QTemporaryDir dir;
+        QVERIFY(QDir().mkpath(dir.path() + "/theme"));
+        QVERIFY(write(dir.path() + "/theme/colors.toml", "background = \"#0b0c16\"\nforeground = \"#ddf7ff\"\naccent = \"#82fb9c\"\n"));
+        QVERIFY(write(dir.path() + "/theme/shell.toml",
+                      "[bar]\nsize-horizontal = 26\n\n[font]\nbase-size = 14 # scaled\nfamily = \"JetBrainsMono Nerd Font\"\n"));
+
+        Theme theme(dir.path());
+        QCOMPARE(theme.fontFamily(), QString("JetBrainsMono Nerd Font"));
+        QVERIFY(qAbs(theme.textScale() - (14.0 / 12.0)) < 0.001);
+    }
 };
 
 QTEST_MAIN(OpinionatedTests)

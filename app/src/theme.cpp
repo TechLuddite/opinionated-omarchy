@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -45,7 +46,8 @@ double luminance(const QColor &c) {
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory),
+      m_useUserShellToml(directory.isEmpty()) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -166,6 +168,40 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     return palette;
 }
 
+// Reads `[font]` base-size and optional family from Omarchy's shell.toml.
+Theme::FontConfig Theme::readShellFont(const QString &path) {
+    FontConfig cfg;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return cfg;
+    static const QRegularExpression sectionRe(R"re(^\s*\[([^\]]+)\]\s*(#.*)?$)re");
+    static const QRegularExpression sizeRe(R"re(^\s*base-size\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*(#.*)?$)re");
+    static const QRegularExpression familyRe(R"re(^\s*family\s*=\s*(["'])([^"']+)\1\s*(#.*)?$)re");
+    bool inFont = false;
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (line.isEmpty() || line.startsWith('#'))
+            continue;
+        if (const auto sec = sectionRe.match(line); sec.hasMatch()) {
+            inFont = sec.captured(1).trimmed() == QStringLiteral("font");
+            continue;
+        }
+        if (!inFont)
+            continue;
+        if (const auto m = sizeRe.match(line); m.hasMatch()) {
+            bool ok = false;
+            const qreal v = m.captured(1).toDouble(&ok);
+            if (ok && v > 0.0)
+                cfg.baseSize = v;
+        } else if (const auto m = familyRe.match(line); m.hasMatch()) {
+            const QString fam = m.captured(2).trimmed();
+            if (!fam.isEmpty())
+                cfg.family = fam;
+        }
+    }
+    return cfg;
+}
+
 QColor Theme::color(const QString &key) const {
     if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
         return *it;
@@ -198,7 +234,13 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           m_directory + "/theme/shell.toml"};
+    const QString userShellDir = QDir::homePath() + "/.config/omarchy";
+    const QString userShellToml = userShellDir + "/shell.toml";
+    if (m_useUserShellToml) {
+        candidates << userShellDir << userShellToml;
+    }
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -206,9 +248,25 @@ void Theme::reload() {
 
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
-    if (palette.colors != m_colors || light != m_light) {
+
+    FontConfig fontCfg = readShellFont(m_directory + "/theme/shell.toml");
+    if (m_useUserShellToml) {
+        const FontConfig userCfg = readShellFont(userShellToml);
+        if (userCfg.baseSize > 0.0)
+            fontCfg.baseSize = userCfg.baseSize;
+        if (!userCfg.family.isEmpty())
+            fontCfg.family = userCfg.family;
+    }
+    const QString fontFamily = fontCfg.family.isEmpty() ? QStringLiteral("monospace") : fontCfg.family;
+    const qreal baseSize = fontCfg.baseSize > 0.0 ? fontCfg.baseSize : 12.0;
+    const qreal textScale = std::clamp(baseSize / 12.0, 0.85, 1.5);
+
+    if (palette.colors != m_colors || light != m_light || fontFamily != m_fontFamily
+        || !qFuzzyCompare(textScale, m_textScale)) {
         m_colors = palette.colors;
         m_light = light;
+        m_fontFamily = fontFamily;
+        m_textScale = textScale;
         emit changed();
     }
 }
