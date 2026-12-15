@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.techluddite.opinionated",
+  "name": "Opinionated",
+  "version": "0.1.0",
+  "author": "TechLuddite",
+  "license": "MIT",
+  "description": "Install health, upstream update status, and quick launcher for Opinionated dual-DB packs.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Opinionated",
+    "description": "Opinionated dual-DB install health, upstream updates, and app launcher",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

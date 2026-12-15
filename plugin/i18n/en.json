@@ -1,0 +1,18 @@
+{
+  "title": "Opinionated",
+  "tooltip.prefix": "Opinionated",
+  "status.healthy": "Healthy",
+  "status.updateAvailable": "Update available",
+  "status.rebuildNeeded": "Rebuild needed",
+  "status.incompleteInstall": "Incomplete install",
+  "status.degraded": "Attention needed",
+  "status.checking": "Checking...",
+  "pack.summary": "%1 upstream · %2 local · %3/%4 routers",
+  "empty": "No Opinionated packs registered yet.",
+  "autoCheck.label": "Auto-check:",
+  "autoCheck.off": "Off",
+  "action.checkUpdates": "Check updates",
+  "action.openApp": "Open Opinionated",
+  "error.checkFailed": "Status helper failed to run.",
+  "error.badPayload": "Could not parse pack status."
+}
