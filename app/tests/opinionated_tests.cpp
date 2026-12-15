@@ -515,6 +515,17 @@ private slots:
         QTest::keyClick(window, '1');
         QCOMPARE(window->property("mode").toInt(), 0);
 
+        // Starting a draft from Upstream shows Cancel, and Cancel returns cleanly to Upstream.
+        QMetaObject::invokeMethod(window, "startFromUpstream", Q_ARG(QVariant, QString("note")));
+        QCOMPARE(window->property("mode").toInt(), 1);
+        QVERIFY(window->property("localEditingNew").toBool());
+        auto *cancelBtn = item(window->contentItem(), "cancelLocalBtn");
+        QVERIFY(cancelBtn);
+        QVERIFY(cancelBtn->isVisible());
+        QMetaObject::invokeMethod(window, "cancelLocalEdit");
+        QVERIFY(!window->property("localEditingNew").toBool());
+        QCOMPARE(window->property("mode").toInt(), 0);
+
         auto *help = window->findChild<QObject *>("helpPopup");
         QVERIFY(help);
         QTest::keyClick(window, '?');
