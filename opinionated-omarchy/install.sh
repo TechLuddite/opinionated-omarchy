@@ -24,6 +24,7 @@ ROUTER_NAMES=(
   omarchy-make-theme
   omarchy-diagnose-crash
   omarchy-contribute
+  luddite-scout
 )
 
 TARGET_DIRS=(

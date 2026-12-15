@@ -1,6 +1,6 @@
 # opinionated-omarchy: the skill this repo exists to produce
 
-This directory holds **`this-device-and-os`**, the unified skill pack that makes the [research corpus](../research/), Omarchy 4.6's seven retooled stock skills, and per-machine `this-device` overrides searchable through one dual-database CLI (`tdos`). For the user-facing overview, CLI table, and benchmark summary, read [README.md](README.md), which the site generator publishes as `skill.html`.
+This directory holds **`this-device-and-os`**, the unified skill pack that makes the [research corpus](../research/), Omarchy 4.6's seven retooled stock skills, vendored Luddite Scout (`S1` to `S7` static security review), and per-machine `this-device` overrides searchable through one dual-database CLI (`tdos`). For the user-facing overview, CLI table, and benchmark summary, read [README.md](README.md), which the site generator publishes as `skill.html`.
 
 ## Layout
 
@@ -12,11 +12,13 @@ opinionated-omarchy/
   install.sh                       reversible user installer (~/.agents/skills + ~/.local/bin/tdos)
   tests/
     run.sh                         runs the tdos unit suite
-    test_tdos.py                   13 unit tests (FTS5, retooling, routers, aliases, installer, overrides)
+    test_tdos.py                   14 unit tests (FTS5, retooling, routers, aliases, Luddite Scout, installer, overrides)
   this-device-and-os/
-    SKILL.md                       core OS/device router skill (569 B frontmatter, 4,438 B body)
+    SKILL.md                       core OS/device router skill (569 B frontmatter, 4,652 B body)
     scripts/tdos                   zero-dependency Python 3 dual-DB CLI (mode 755)
     data/upstream.db               DERIVED read-only SQLite FTS5 index (gitignored)
+  vendor/
+    luddite-scout/                 pinned TechLuddite/Luddite-Scout v0.4.0 binary, LICENSE, SKILL.md, checks.md
   routers/
     omarchy-make-game/SKILL.md     task-named action-card stub routing into tdos
     omarchy-make-app/SKILL.md      task-named action-card stub routing into tdos
@@ -24,6 +26,7 @@ opinionated-omarchy/
     omarchy-make-theme/SKILL.md    task-named action-card stub routing into tdos
     omarchy-diagnose-crash/SKILL.md task-named action-card stub routing into tdos
     omarchy-contribute/SKILL.md    task-named action-card stub routing into tdos
+    luddite-scout/SKILL.md         task-named action-card stub routing into tdos scout
 ```
 
 ## Retrieval architecture, settled 2026-09-03 and implemented 2026-12-11
@@ -31,12 +34,12 @@ opinionated-omarchy/
 Three measurements closed the alternative designs. Do not re-derive these:
 
 1. **Per-category files do not fit.** Eleven of the thirteen `research/docs/*.md` pages already exceeded a 32K context window at 492 records, and the corpus now holds **790 records** across 13 categories. Records are stored individually in SQLite and fetched one by one via `tdos get`.
-2. **No preloaded index.** A one-line-per-record index costs over 10k tokens before the model reads a prompt. `this-device-and-os/SKILL.md` (5,015 bytes) plus the six task-named router stubs under `routers/` carry 3,186 bytes of combined frontmatter (against 4,659 bytes for stock Omarchy) while keeping 1:1 skill-name triggering for smaller local models.
-3. **FTS5 + bm25 beats grep.** Unranked grep over this corpus returns dozens of hits for broad terms like `boot` or `audio`. `upstream.db` indexes corpus records and all 117 retooled stock skill sections in SQLite FTS5 with bm25 ranking, using only Python 3 stdlib `sqlite3`.
+2. **No preloaded index.** A one-line-per-record index costs over 10k tokens before the model reads a prompt. `this-device-and-os/SKILL.md` (5,229 bytes) plus the seven task-named router stubs under `routers/` carry 3,613 bytes of combined frontmatter (against 4,659 bytes for stock Omarchy) while keeping 1:1 skill-name triggering for smaller local models.
+3. **FTS5 + bm25 beats grep.** Unranked grep over this corpus returns dozens of hits for broad terms like `boot` or `audio`. `upstream.db` indexes corpus records and all 126 retooled skill sections in SQLite FTS5 with bm25 ranking, using only Python 3 stdlib `sqlite3`.
 
 ### Dual-DB split (`upstream.db` + `local.db`)
 
-- `upstream.db` (11.1 MiB, `DELETE` journal mode so read-only mounts never need WAL files) is built by `build_upstream.py` from `research/data/problems.jsonl` plus the seven Omarchy 4.6.0-1 stock skills and their 3 embedded assets (`omarchy-make-app/scaffold`, `omarchy-make-app/templates.md`, and `omarchy-make-game/template.html`). `build_upstream.py` retools all 16 embedded markdown docs so every sibling link, `$SKILL_DIR` asset copy, and cross-skill path points to live `tdos` commands.
+- `upstream.db` (11.2 MiB, `DELETE` journal mode so read-only mounts never need WAL files) is built by `build_upstream.py` from `research/data/problems.jsonl`, the seven Omarchy 4.6.0-1 stock skills, vendored `luddite-scout` (v0.4.0, SHA-256 verified), and 4 embedded assets (`omarchy-make-app/scaffold`, `omarchy-make-app/templates.md`, `omarchy-make-game/template.html`, and `luddite-scout/scout`). `build_upstream.py` retools all embedded stock markdown docs so every sibling link, `$SKILL_DIR` asset copy, and cross-skill path points to live `tdos` commands.
 - `local.db` lives in `~/.local/share/this-device-and-os/` and rebuilds automatically from the append-only `local.jsonl` beside it whenever `local.jsonl` changes. It stores `override`, `device`, and `logbook` rows. Active `override` entries always print above upstream skill and corpus results.
 
 ## Provenance rules (non-negotiable)
@@ -64,6 +67,6 @@ Initial Inkling v1 campaign (2026-12-12, runs 222 to 236, 60 paired tasks): `369
 ```sh
 cd opinionated-omarchy
 python3 build_upstream.py        # rebuild data/upstream.db from corpus + installed stock skills
-./tests/run.sh                   # run the 13 tdos unit tests
+./tests/run.sh                   # run the 14 tdos unit tests
 ./install.sh                     # link skill pack into user agent dirs + ~/.local/bin/tdos
 ```

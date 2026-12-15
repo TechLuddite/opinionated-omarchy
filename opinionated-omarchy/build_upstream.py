@@ -30,7 +30,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CORPUS = REPO_ROOT / "research" / "data" / "problems.jsonl"
 DEFAULT_CATEGORIES = REPO_ROOT / "research" / "data" / "categories.json"
 DEFAULT_SKILLS_DIR = Path("/usr/share/omarchy/default/agents/skills")
+DEFAULT_EXTRA_SKILLS_DIR = Path(__file__).resolve().parent / "vendor"
 DEFAULT_OUT = Path(__file__).resolve().parent / "this-device-and-os" / "data" / "upstream.db"
+
+# Pinned TechLuddite/Luddite-Scout v0.4.0 (commit 949c34b, MIT) bin/scout hash.
+LUDDITE_SCOUT_SHA256 = "bb35050c383e274a3d873c3292a17c079398591d71b53b11d56304098c91909b"
+LUDDITE_SCOUT_COMMIT = "949c34b1d7afc485166708702b16f3da3d0aab05"
 
 VALID = {
     "severity": {"critical", "high", "medium", "low"},
@@ -468,7 +473,13 @@ def norm_problem(rec, coercions):
     return out
 
 
-def build(corpus_path, categories_path, skills_dir, out_path, omarchy_version=None):
+# Extra vendored tool assets embedded alongside stock assets (skill_name, filename, expected_sha256).
+EXTRA_ASSET_FILES = (
+    ("luddite-scout", "scout", LUDDITE_SCOUT_SHA256),
+)
+
+
+def build(corpus_path, categories_path, skills_dir, out_path, omarchy_version=None, extra_skills_dir=DEFAULT_EXTRA_SKILLS_DIR):
     if not corpus_path.exists():
         raise FileNotFoundError(f"corpus not found: {corpus_path}")
     if not categories_path.exists():
@@ -538,55 +549,60 @@ def build(corpus_path, categories_path, skills_dir, out_path, omarchy_version=No
             )
             problem_count += 1
 
+        skill_dirs_to_index = [skills_dir]
+        if extra_skills_dir and Path(extra_skills_dir).is_dir():
+            skill_dirs_to_index.append(Path(extra_skills_dir))
+
         skill_count = 0
         section_count = 0
         doc_count = 0
-        for skill_path in sorted(skills_dir.iterdir()):
-            if not skill_path.is_dir():
-                continue
-            skill_md = skill_path / "SKILL.md"
-            if not skill_md.is_file():
-                continue
-            skill_name = skill_path.name
-            meta, _ = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
-            raw_desc = meta.get("description") or f"Omarchy stock skill {skill_name}"
-            description = retool_skill_description(skill_name, raw_desc)
-            md_files = sorted(
-                p.name for p in skill_path.iterdir()
-                if p.is_file() and p.suffix == ".md"
-            )
-            # Keep SKILL.md first in files_json for predictable display order.
-            md_files = ["SKILL.md"] + [f for f in md_files if f != "SKILL.md"]
-            conn.execute(
-                "INSERT INTO skills(name, description, files_json) VALUES (?, ?, ?)",
-                (skill_name, description, json.dumps(md_files)),
-            )
-            skill_count += 1
-
-            for fn in md_files:
-                raw_text = (skill_path / fn).read_text(encoding="utf-8")
-                _, raw_body = parse_frontmatter(raw_text)
-                body = retool_skill_doc(skill_name, fn, raw_body)
-                doc_title, sections = split_markdown_sections(skill_name, fn, body)
-                conn.execute(
-                    "INSERT INTO skill_docs(skill_name, filename, title, body) VALUES (?, ?, ?, ?)",
-                    (skill_name, fn, doc_title, body),
+        for sroot in skill_dirs_to_index:
+            for skill_path in sorted(sroot.iterdir()):
+                if not skill_path.is_dir():
+                    continue
+                skill_md = skill_path / "SKILL.md"
+                if not skill_md.is_file():
+                    continue
+                skill_name = skill_path.name
+                meta, _ = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+                raw_desc = meta.get("description") or f"Omarchy stock skill {skill_name}"
+                description = retool_skill_description(skill_name, raw_desc)
+                md_files = sorted(
+                    p.name for p in skill_path.iterdir()
+                    if p.is_file() and p.suffix == ".md"
                 )
-                doc_count += 1
-                for section_id, heading, level, seq, sec_body in sections:
+                # Keep SKILL.md first in files_json for predictable display order.
+                md_files = ["SKILL.md"] + [f for f in md_files if f != "SKILL.md"]
+                conn.execute(
+                    "INSERT INTO skills(name, description, files_json) VALUES (?, ?, ?)",
+                    (skill_name, description, json.dumps(md_files)),
+                )
+                skill_count += 1
+
+                for fn in md_files:
+                    raw_text = (skill_path / fn).read_text(encoding="utf-8")
+                    _, raw_body = parse_frontmatter(raw_text)
+                    body = retool_skill_doc(skill_name, fn, raw_body)
+                    doc_title, sections = split_markdown_sections(skill_name, fn, body)
                     conn.execute(
-                        """INSERT INTO skill_sections(
-                            section_id, skill_name, filename, heading, level, seq, body
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                        (section_id, skill_name, fn, heading, level, seq, sec_body),
+                        "INSERT INTO skill_docs(skill_name, filename, title, body) VALUES (?, ?, ?, ?)",
+                        (skill_name, fn, doc_title, body),
                     )
-                    conn.execute(
-                        """INSERT INTO skill_sections_fts(
-                            heading, skill_name, filename, body, section_id
-                        ) VALUES (?, ?, ?, ?, ?)""",
-                        (heading, skill_name, fn, sec_body, section_id),
-                    )
-                    section_count += 1
+                    doc_count += 1
+                    for section_id, heading, level, seq, sec_body in sections:
+                        conn.execute(
+                            """INSERT INTO skill_sections(
+                                section_id, skill_name, filename, heading, level, seq, body
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            (section_id, skill_name, fn, heading, level, seq, sec_body),
+                        )
+                        conn.execute(
+                            """INSERT INTO skill_sections_fts(
+                                heading, skill_name, filename, body, section_id
+                            ) VALUES (?, ?, ?, ?, ?)""",
+                            (heading, skill_name, fn, sec_body, section_id),
+                        )
+                        section_count += 1
 
         asset_count = 0
         for skill_name, filename in ASSET_FILES:
@@ -604,10 +620,31 @@ def build(corpus_path, categories_path, skills_dir, out_path, omarchy_version=No
             )
             asset_count += 1
 
+        if extra_skills_dir and Path(extra_skills_dir).is_dir():
+            for skill_name, filename, expected_sha in EXTRA_ASSET_FILES:
+                src = Path(extra_skills_dir) / skill_name / filename
+                if not src.is_file():
+                    continue
+                raw_bytes = src.read_bytes()
+                digest = hashlib.sha256(raw_bytes).hexdigest()
+                if expected_sha and digest != expected_sha:
+                    raise ValueError(
+                        f"SHA-256 mismatch for {src}: got {digest}, expected {expected_sha}"
+                    )
+                mode = src.stat().st_mode & 0o777
+                asset_name = f"{skill_name}/{filename}"
+                conn.execute(
+                    """INSERT INTO assets(name, skill_name, filename, mode, sha256, size, content)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (asset_name, skill_name, filename, mode, digest, len(raw_bytes), raw_bytes),
+                )
+                asset_count += 1
+
         meta_rows = {
             "schema_version": "1",
             "built_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "omarchy_version": omarchy_version or detect_omarchy_version(),
+            "luddite_scout_commit": LUDDITE_SCOUT_COMMIT,
             "corpus_count": str(problem_count),
             "skill_count": str(skill_count),
             "doc_count": str(doc_count),
