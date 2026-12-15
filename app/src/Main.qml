@@ -12,17 +12,24 @@ ApplicationWindow {
     visible: true
     title: qsTr("Opinionated AI")
     color: theme.background
+    font.family: theme.fontFamily
+    font.pixelSize: win.px(12)
 
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
     Material.background: theme.background
     Material.foreground: theme.foreground
 
+    function px(base) { return Math.max(9, Math.round(base * theme.textScale)) }
+
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool compactWidth: win.width < 840
     readonly property color surfaceColor: theme.colors.lighter_background || theme.background
     readonly property color borderColor: theme.colors.selection || theme.foreground
-    readonly property color mutedColor: theme.colors.muted || theme.colors.dark_foreground || theme.foreground
+    readonly property color subtleBorder: Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, theme.light ? 0.35 : 0.48)
+    readonly property color selectedRowBg: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, theme.light ? 0.14 : 0.16)
+    readonly property color hoverRowBg: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.05 : 0.06)
+    readonly property color mutedColor: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.60 : 0.64)
     readonly property color dangerColor: theme.colors.red || "#e06c75"
     readonly property color warnColor: theme.colors.yellow || "#e5c07b"
     readonly property color okColor: theme.colors.green || theme.accent
@@ -91,11 +98,11 @@ ApplicationWindow {
         property bool destructive: false
         property bool compact: false
 
-        implicitHeight: compact ? 30 : 36
+        implicitHeight: Math.max(compact ? 30 : 36, Math.round((compact ? 28 : 34) * theme.textScale))
         topPadding: 0
         bottomPadding: 0
-        leftPadding: compact ? 8 : 14
-        rightPadding: compact ? 8 : 14
+        leftPadding: compact ? 10 : 14
+        rightPadding: compact ? 10 : 14
         topInset: 0
         bottomInset: 0
         leftInset: 0
@@ -106,18 +113,18 @@ ApplicationWindow {
             radius: Math.min(ctrl.compact ? 4 : 6, theme.radius)
             color: {
                 if (!ctrl.enabled)
-                    return Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.35)
+                    return Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
                 if (ctrl.accentFill)
                     return ctrl.down ? Qt.darker(theme.accent, 1.12)
                         : (ctrl.hovered ? Qt.lighter(theme.accent, 1.07) : theme.accent)
                 if (ctrl.subtle)
-                    return ctrl.down ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.7)
-                        : (ctrl.hovered ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.45) : "transparent")
-                return ctrl.down ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.85)
-                    : (ctrl.hovered ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.55) : win.surfaceColor)
+                    return ctrl.down ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                        : (ctrl.hovered ? win.hoverRowBg : "transparent")
+                return ctrl.down ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                    : (ctrl.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.07) : win.surfaceColor)
             }
             border.width: (ctrl.accentFill || ctrl.subtle) ? 0 : 1
-            border.color: ctrl.destructive ? win.dangerColor : win.borderColor
+            border.color: ctrl.destructive ? win.dangerColor : win.subtleBorder
         }
 
         contentItem: Label {
@@ -126,8 +133,10 @@ ApplicationWindow {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.pixelSize: ctrl.compact ? 12 : 13
-            font.bold: ctrl.accentFill
+            font.family: theme.fontFamily
+            font.pixelSize: ctrl.compact ? win.px(11) : win.px(12)
+            font.weight: ctrl.accentFill ? Font.DemiBold : Font.Normal
+            font.letterSpacing: 0.2
             color: {
                 if (!ctrl.enabled)
                     return win.mutedColor
@@ -369,8 +378,9 @@ ApplicationWindow {
                                 Label {
                                     text: qsTr("Opinionated AI")
                                     textFormat: Text.PlainText
-                                    font.pixelSize: 18
-                                    font.bold: true
+                                    font.pixelSize: win.px(15)
+                                    font.weight: Font.DemiBold
+                                    font.letterSpacing: 0.3
                                     color: theme.foreground
                                 }
 
@@ -403,20 +413,20 @@ ApplicationWindow {
                                 }
 
                                 Rectangle {
-                                    visible: backend.packs.length <= 1 && backend.activePackName !== ""
+                                    visible: !win.compactWidth && backend.packs.length <= 1 && backend.activePackName !== ""
                                     radius: Math.min(4, theme.radius)
                                     color: "transparent"
-                                    border.color: win.borderColor
+                                    border.color: win.subtleBorder
                                     border.width: 1
                                     implicitWidth: singlePackLabel.implicitWidth + 14
-                                    implicitHeight: 22
+                                    implicitHeight: Math.max(22, win.px(19))
 
                                     Label {
                                         id: singlePackLabel
                                         anchors.centerIn: parent
                                         text: backend.activePackName
                                         textFormat: Text.PlainText
-                                        font.pixelSize: 11
+                                        font.pixelSize: win.px(10)
                                         color: win.mutedColor
                                     }
                                 }
@@ -426,7 +436,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                font.pixelSize: 12
+                                font.pixelSize: win.px(11)
                                 color: win.mutedColor
                                 text: {
                                     var st = backend.packStatus
@@ -455,6 +465,7 @@ ApplicationWindow {
                                     required property var modelData
                                     objectName: modelData.obj
                                     text: modelData.label
+                                    compact: win.compactWidth
                                     accentFill: win.mode === modelData.idx
                                     subtle: win.mode !== modelData.idx
                                     onClicked: {
@@ -593,7 +604,7 @@ ApplicationWindow {
                                 Label {
                                     Layout.fillWidth: true
                                     textFormat: Text.PlainText
-                                    font.pixelSize: 11
+                                    font.pixelSize: win.px(10)
                                     color: win.mutedColor
                                     text: qsTr("Showing %1 of %2").arg(backend.upstreamItems.length).arg(backend.upstreamTotalCount)
                                 }
@@ -614,11 +625,13 @@ ApplicationWindow {
                                             required property int index
                                             required property var modelData
                                             width: ListView.view.width
-                                            height: 54
+                                            height: Math.max(54, Math.round(50 * theme.textScale))
                                             radius: Math.min(4, theme.radius)
                                             color: modelData.id === backend.selectedUpstreamId
-                                                ? win.borderColor
-                                                : (upRowMouse.containsMouse ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.35) : "transparent")
+                                                ? win.selectedRowBg
+                                                : (upRowMouse.containsMouse ? win.hoverRowBg : "transparent")
+                                            border.width: modelData.id === backend.selectedUpstreamId ? 1 : 0
+                                            border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45)
 
                                             RowLayout {
                                                 anchors.fill: parent
@@ -636,14 +649,15 @@ ApplicationWindow {
                                                 ColumnLayout {
                                                     Layout.fillWidth: true
                                                     Layout.minimumWidth: 0
-                                                    spacing: 2
+                                                    spacing: 3
 
                                                     Label {
                                                         Layout.fillWidth: true
                                                         text: modelData.title || ""
                                                         textFormat: Text.PlainText
                                                         elide: Text.ElideRight
-                                                        font.pixelSize: 13
+                                                        font.pixelSize: win.px(11.5)
+                                                        font.weight: modelData.id === backend.selectedUpstreamId ? Font.Medium : Font.Normal
                                                         color: theme.foreground
                                                     }
                                                     Label {
@@ -653,7 +667,7 @@ ApplicationWindow {
                                                             + (modelData.hasLocalLink ? " · " + qsTr("linked") : "")
                                                         textFormat: Text.PlainText
                                                         elide: Text.ElideRight
-                                                        font.pixelSize: 11
+                                                        font.pixelSize: win.px(10)
                                                         color: win.mutedColor
                                                     }
                                                 }
@@ -766,8 +780,9 @@ ApplicationWindow {
                                             text: backend.selectedUpstream.title || ""
                                             textFormat: Text.PlainText
                                             wrapMode: Text.Wrap
-                                            font.pixelSize: 22
-                                            font.bold: true
+                                            font.pixelSize: win.px(17)
+                                            font.weight: Font.DemiBold
+                                            font.letterSpacing: 0.1
                                             color: theme.foreground
                                         }
 
@@ -790,16 +805,16 @@ ApplicationWindow {
                                                     required property string modelData
                                                     radius: Math.min(4, theme.radius)
                                                     color: win.surfaceColor
-                                                    border.color: win.borderColor
+                                                    border.color: win.subtleBorder
                                                     implicitWidth: pillLbl.implicitWidth + 14
-                                                    implicitHeight: 24
+                                                    implicitHeight: Math.max(24, win.px(21))
                                                     Label {
                                                         id: pillLbl
                                                         anchors.centerIn: parent
                                                         text: modelData
                                                         textFormat: Text.PlainText
-                                                        font.pixelSize: 11
-                                                        color: theme.foreground
+                                                        font.pixelSize: win.px(10)
+                                                        color: win.mutedColor
                                                     }
                                                 }
                                             }
@@ -809,21 +824,22 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             visible: !!(backend.selectedUpstream.danger && backend.selectedUpstream.danger !== "")
                                             radius: Math.min(6, theme.radius)
-                                            color: win.surfaceColor
-                                            border.color: win.dangerColor
-                                            border.width: 1.5
-                                            implicitHeight: dangerCol.implicitHeight + 20
+                                            color: Qt.rgba(win.dangerColor.r, win.dangerColor.g, win.dangerColor.b, 0.08)
+                                            border.color: Qt.rgba(win.dangerColor.r, win.dangerColor.g, win.dangerColor.b, 0.65)
+                                            border.width: 1
+                                            implicitHeight: dangerCol.implicitHeight + 22
 
                                             ColumnLayout {
                                                 id: dangerCol
                                                 anchors.fill: parent
-                                                anchors.margins: 10
-                                                spacing: 4
+                                                anchors.margins: 11
+                                                spacing: 5
                                                 Label {
                                                     text: qsTr("DANGER")
                                                     textFormat: Text.PlainText
-                                                    font.pixelSize: 11
-                                                    font.bold: true
+                                                    font.pixelSize: win.px(10)
+                                                    font.weight: Font.Medium
+                                                    font.letterSpacing: 1.0
                                                     color: win.dangerColor
                                                 }
                                                 Label {
@@ -831,6 +847,7 @@ ApplicationWindow {
                                                     text: backend.selectedUpstream.danger || ""
                                                     textFormat: Text.PlainText
                                                     wrapMode: Text.Wrap
+                                                    lineHeight: 1.32
                                                     color: theme.foreground
                                                 }
                                             }
@@ -840,21 +857,22 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             visible: backend.selectedUpstream.linkedLocal && backend.selectedUpstream.linkedLocal.length > 0
                                             radius: Math.min(6, theme.radius)
-                                            color: win.surfaceColor
-                                            border.color: theme.accent
+                                            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.07)
+                                            border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.5)
                                             border.width: 1
-                                            implicitHeight: linkedCol.implicitHeight + 20
+                                            implicitHeight: linkedCol.implicitHeight + 22
 
                                             ColumnLayout {
                                                 id: linkedCol
                                                 anchors.fill: parent
-                                                anchors.margins: 10
+                                                anchors.margins: 11
                                                 spacing: 8
                                                 Label {
                                                     text: qsTr("Linked Local Entries")
                                                     textFormat: Text.PlainText
-                                                    font.pixelSize: 11
-                                                    font.bold: true
+                                                    font.pixelSize: win.px(10)
+                                                    font.weight: Font.Medium
+                                                    font.letterSpacing: 0.9
                                                     color: theme.accent
                                                 }
                                                 Flow {
@@ -887,8 +905,9 @@ ApplicationWindow {
                                             Label {
                                                 text: qsTr("SYMPTOM")
                                                 textFormat: Text.PlainText
-                                                font.pixelSize: 11
-                                                font.bold: true
+                                                font.pixelSize: win.px(10)
+                                                font.weight: Font.Medium
+                                                font.letterSpacing: 1.0
                                                 color: win.mutedColor
                                             }
                                             Label {
@@ -896,6 +915,7 @@ ApplicationWindow {
                                                 text: backend.selectedUpstream.symptom || ""
                                                 textFormat: Text.PlainText
                                                 wrapMode: Text.Wrap
+                                                lineHeight: 1.32
                                                 color: theme.foreground
                                             }
 
@@ -903,8 +923,9 @@ ApplicationWindow {
                                                 visible: !!(backend.selectedUpstream.cause && backend.selectedUpstream.cause !== "")
                                                 text: qsTr("CAUSE")
                                                 textFormat: Text.PlainText
-                                                font.pixelSize: 11
-                                                font.bold: true
+                                                font.pixelSize: win.px(10)
+                                                font.weight: Font.Medium
+                                                font.letterSpacing: 1.0
                                                 color: win.mutedColor
                                             }
                                             Label {
@@ -913,6 +934,7 @@ ApplicationWindow {
                                                 text: backend.selectedUpstream.cause || ""
                                                 textFormat: Text.PlainText
                                                 wrapMode: Text.Wrap
+                                                lineHeight: 1.32
                                                 color: theme.foreground
                                             }
 
@@ -920,8 +942,9 @@ ApplicationWindow {
                                                 visible: !!(backend.selectedUpstream.auditNote && backend.selectedUpstream.auditNote !== "")
                                                 text: qsTr("AUDIT NOTE")
                                                 textFormat: Text.PlainText
-                                                font.pixelSize: 11
-                                                font.bold: true
+                                                font.pixelSize: win.px(10)
+                                                font.weight: Font.Medium
+                                                font.letterSpacing: 1.0
                                                 color: win.infoColor
                                             }
                                             Label {
@@ -930,21 +953,23 @@ ApplicationWindow {
                                                 text: backend.selectedUpstream.auditNote || ""
                                                 textFormat: Text.PlainText
                                                 wrapMode: Text.Wrap
+                                                lineHeight: 1.32
                                                 color: theme.foreground
                                             }
 
                                             Label {
                                                 text: qsTr("FIX")
                                                 textFormat: Text.PlainText
-                                                font.pixelSize: 11
-                                                font.bold: true
+                                                font.pixelSize: win.px(10)
+                                                font.weight: Font.Medium
+                                                font.letterSpacing: 1.0
                                                 color: win.okColor
                                             }
                                             Rectangle {
                                                 Layout.fillWidth: true
                                                 radius: Math.min(6, theme.radius)
                                                 color: win.surfaceColor
-                                                border.color: win.borderColor
+                                                border.color: win.subtleBorder
                                                 implicitHeight: fixText.implicitHeight + 22
                                                 TextEdit {
                                                     id: fixText
@@ -956,7 +981,8 @@ ApplicationWindow {
                                                     textFormat: TextEdit.PlainText
                                                     text: backend.selectedUpstream.fix || ""
                                                     color: theme.foreground
-                                                    font.family: "monospace"
+                                                    font.family: theme.fontFamily
+                                                    font.pixelSize: win.px(11)
                                                 }
                                             }
 
@@ -964,8 +990,9 @@ ApplicationWindow {
                                                 visible: !!(backend.selectedUpstream.verify && backend.selectedUpstream.verify !== "")
                                                 text: qsTr("VERIFY")
                                                 textFormat: Text.PlainText
-                                                font.pixelSize: 11
-                                                font.bold: true
+                                                font.pixelSize: win.px(10)
+                                                font.weight: Font.Medium
+                                                font.letterSpacing: 1.0
                                                 color: win.mutedColor
                                             }
                                             Label {
@@ -974,6 +1001,7 @@ ApplicationWindow {
                                                 text: backend.selectedUpstream.verify || ""
                                                 textFormat: Text.PlainText
                                                 wrapMode: Text.Wrap
+                                                lineHeight: 1.32
                                                 color: theme.foreground
                                             }
 
@@ -981,8 +1009,9 @@ ApplicationWindow {
                                                 visible: backend.selectedUpstream.sources && backend.selectedUpstream.sources.length > 0
                                                 text: qsTr("SOURCES")
                                                 textFormat: Text.PlainText
-                                                font.pixelSize: 11
-                                                font.bold: true
+                                                font.pixelSize: win.px(10)
+                                                font.weight: Font.Medium
+                                                font.letterSpacing: 1.0
                                                 color: win.mutedColor
                                             }
                                             ColumnLayout {
@@ -997,7 +1026,7 @@ ApplicationWindow {
                                                         text: modelData
                                                         textFormat: Text.PlainText
                                                         wrapMode: Text.WrapAnywhere
-                                                        font.pixelSize: 12
+                                                        font.pixelSize: win.px(10.5)
                                                         color: win.mutedColor
                                                     }
                                                 }
@@ -1010,7 +1039,7 @@ ApplicationWindow {
                                             visible: backend.selectedUpstream.kind === "skill" || backend.selectedUpstream.kind === "asset"
                                             radius: Math.min(6, theme.radius)
                                             color: win.surfaceColor
-                                            border.color: win.borderColor
+                                            border.color: win.subtleBorder
                                             implicitHeight: bodyPreview.implicitHeight + 22
 
                                             TextEdit {
@@ -1023,7 +1052,8 @@ ApplicationWindow {
                                                 textFormat: TextEdit.PlainText
                                                 text: backend.selectedUpstream.body || ""
                                                 color: theme.foreground
-                                                font.family: "monospace"
+                                                font.family: theme.fontFamily
+                                                font.pixelSize: win.px(11)
                                             }
                                         }
                                     }
@@ -1127,11 +1157,13 @@ ApplicationWindow {
                                             required property int index
                                             required property var modelData
                                             width: ListView.view.width
-                                            height: 54
+                                            height: Math.max(54, Math.round(50 * theme.textScale))
                                             radius: Math.min(4, theme.radius)
                                             color: (!win.localEditingNew && modelData.id === backend.selectedLocalId)
-                                                ? win.borderColor
-                                                : (locRowMouse.containsMouse ? Qt.rgba(win.borderColor.r, win.borderColor.g, win.borderColor.b, 0.35) : "transparent")
+                                                ? win.selectedRowBg
+                                                : (locRowMouse.containsMouse ? win.hoverRowBg : "transparent")
+                                            border.width: (!win.localEditingNew && modelData.id === backend.selectedLocalId) ? 1 : 0
+                                            border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45)
 
                                             ColumnLayout {
                                                 anchors.fill: parent
@@ -1139,14 +1171,15 @@ ApplicationWindow {
                                                 anchors.rightMargin: 10
                                                 anchors.topMargin: 6
                                                 anchors.bottomMargin: 6
-                                                spacing: 2
+                                                spacing: 3
 
                                                 Label {
                                                     Layout.fillWidth: true
                                                     text: modelData.title || ""
                                                     textFormat: Text.PlainText
                                                     elide: Text.ElideRight
-                                                    font.pixelSize: 13
+                                                    font.pixelSize: win.px(11.5)
+                                                    font.weight: (!win.localEditingNew && modelData.id === backend.selectedLocalId) ? Font.Medium : Font.Normal
                                                     color: theme.foreground
                                                 }
                                                 Label {
@@ -1156,7 +1189,7 @@ ApplicationWindow {
                                                         + (modelData.updatedAt ? " · " + modelData.updatedAt.slice(0, 10) : "")
                                                     textFormat: Text.PlainText
                                                     elide: Text.ElideRight
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: win.px(10)
                                                     color: win.mutedColor
                                                 }
                                             }
@@ -1226,8 +1259,9 @@ ApplicationWindow {
                                     Label {
                                         Layout.fillWidth: true
                                         textFormat: Text.PlainText
-                                        font.pixelSize: 16
-                                        font.bold: true
+                                        font.pixelSize: win.px(14)
+                                        font.weight: Font.DemiBold
+                                        font.letterSpacing: 0.2
                                         elide: Text.ElideRight
                                         color: theme.foreground
                                         text: win.localEditingNew
@@ -1404,7 +1438,7 @@ ApplicationWindow {
                                             radius: Math.min(6, theme.radius)
                                             color: win.surfaceColor
                                             border.width: localBodyField.activeFocus ? 2 : 1
-                                            border.color: localBodyField.activeFocus ? theme.accent : win.borderColor
+                                            border.color: localBodyField.activeFocus ? theme.accent : win.subtleBorder
 
                                             Label {
                                                 anchors.left: parent.left
@@ -1415,7 +1449,8 @@ ApplicationWindow {
                                                 text: qsTr("Body (commands, rules, notes, or cloned guide)")
                                                 textFormat: Text.PlainText
                                                 wrapMode: Text.Wrap
-                                                font.family: "monospace"
+                                                font.family: theme.fontFamily
+                                                font.pixelSize: win.px(11)
                                                 color: win.mutedColor
                                                 opacity: 0.72
                                             }
@@ -1430,7 +1465,8 @@ ApplicationWindow {
                                                 rightPadding: 12
                                                 background: Item {}
                                                 wrapMode: TextArea.Wrap
-                                                font.family: "monospace"
+                                                font.family: theme.fontFamily
+                                                font.pixelSize: win.px(11)
                                                 color: theme.foreground
                                                 text: win.editBody
                                                 onTextChanged: {
@@ -1475,14 +1511,14 @@ ApplicationWindow {
                                     Layout.fillHeight: true
                                     radius: Math.min(6, theme.radius)
                                     color: win.surfaceColor
-                                    border.color: win.borderColor
-                                    implicitHeight: upCard.implicitHeight + 24
+                                    border.color: win.subtleBorder
+                                    implicitHeight: upCard.implicitHeight + 26
 
                                     ColumnLayout {
                                         id: upCard
                                         anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 6
+                                        anchors.margins: 13
+                                        spacing: 7
 
                                         RowLayout {
                                             Layout.fillWidth: true
@@ -1490,7 +1526,9 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: qsTr("Upstream Store (Read-Only)")
                                                 textFormat: Text.PlainText
-                                                font.bold: true
+                                                font.pixelSize: win.px(12)
+                                                font.weight: Font.DemiBold
+                                                font.letterSpacing: 0.2
                                                 color: theme.foreground
                                             }
                                             UiBtn {
@@ -1505,14 +1543,14 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
                                             wrapMode: Text.WrapAnywhere
-                                            font.pixelSize: 12
+                                            font.pixelSize: win.px(10.5)
                                             color: win.mutedColor
                                             text: backend.packStatus.upstreamPath || qsTr("Not configured")
                                         }
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
-                                            font.pixelSize: 12
+                                            font.pixelSize: win.px(11)
                                             color: theme.foreground
                                             text: qsTr("Integrity: %1 · Corpus: %2 · Skills: %3 · Assets: %4")
                                                 .arg(backend.packStatus.upstreamIntegrityOk ? "ok" : "FAIL")
@@ -1523,8 +1561,8 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
-                                            font.pixelSize: 12
-                                            font.family: "monospace"
+                                            font.pixelSize: win.px(10.5)
+                                            font.family: theme.fontFamily
                                             color: win.mutedColor
                                             elide: Text.ElideMiddle
                                             text: "SHA-256: " + (backend.packStatus.upstreamSha256 || "n/a")
@@ -1532,7 +1570,7 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
-                                            font.pixelSize: 12
+                                            font.pixelSize: win.px(10.5)
                                             color: win.mutedColor
                                             text: qsTr("Commit: %1 · Built: %2 · Update: %3")
                                                 .arg((backend.packStatus.gitCommit || "n/a").slice(0, 10))
@@ -1548,33 +1586,35 @@ ApplicationWindow {
                                     Layout.fillHeight: true
                                     radius: Math.min(6, theme.radius)
                                     color: win.surfaceColor
-                                    border.color: win.borderColor
-                                    implicitHeight: locCard.implicitHeight + 24
+                                    border.color: win.subtleBorder
+                                    implicitHeight: locCard.implicitHeight + 26
 
                                     ColumnLayout {
                                         id: locCard
                                         anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 6
+                                        anchors.margins: 13
+                                        spacing: 7
 
                                         Label {
                                             text: qsTr("Local Store (Read-Write) & Install")
                                             textFormat: Text.PlainText
-                                            font.bold: true
+                                            font.pixelSize: win.px(12)
+                                            font.weight: Font.DemiBold
+                                            font.letterSpacing: 0.2
                                             color: theme.foreground
                                         }
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
                                             wrapMode: Text.WrapAnywhere
-                                            font.pixelSize: 12
+                                            font.pixelSize: win.px(10.5)
                                             color: win.mutedColor
                                             text: backend.packStatus.localPath || qsTr("Not configured")
                                         }
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
-                                            font.pixelSize: 12
+                                            font.pixelSize: win.px(11)
                                             color: theme.foreground
                                             text: qsTr("Overrides: %1 · Device: %2 · Logbook: %3 · Linked: %4 · Archived: %5")
                                                 .arg(backend.packStatus.overrideCount || 0)
@@ -1586,7 +1626,7 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
-                                            font.pixelSize: 12
+                                            font.pixelSize: win.px(11)
                                             color: theme.foreground
                                             text: qsTr("Skill routers: %1 / %2")
                                                 .arg(backend.packStatus.routersInstalled || 0)
@@ -1671,19 +1711,21 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 radius: Math.min(6, theme.radius)
                                 color: win.surfaceColor
-                                border.color: win.borderColor
-                                implicitHeight: packsCol.implicitHeight + 24
+                                border.color: win.subtleBorder
+                                implicitHeight: packsCol.implicitHeight + 26
 
                                 ColumnLayout {
                                     id: packsCol
                                     anchors.fill: parent
-                                    anchors.margins: 12
+                                    anchors.margins: 13
                                     spacing: 8
 
                                     Label {
                                         text: qsTr("Registered Opinionated AI Packs (%1)").arg(backend.packs.length)
                                         textFormat: Text.PlainText
-                                        font.bold: true
+                                        font.pixelSize: win.px(12)
+                                        font.weight: Font.DemiBold
+                                        font.letterSpacing: 0.2
                                         color: theme.foreground
                                     }
 
@@ -1732,13 +1774,13 @@ ApplicationWindow {
                                 Layout.minimumHeight: 180
                                 radius: Math.min(6, theme.radius)
                                 color: win.surfaceColor
-                                border.color: win.borderColor
-                                implicitHeight: Math.max(180, logCol.implicitHeight + 24)
+                                border.color: win.subtleBorder
+                                implicitHeight: Math.max(180, logCol.implicitHeight + 26)
 
                                 ColumnLayout {
                                     id: logCol
                                     anchors.fill: parent
-                                    anchors.margins: 12
+                                    anchors.margins: 13
                                     spacing: 8
 
                                     RowLayout {
@@ -1746,7 +1788,9 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             textFormat: Text.PlainText
-                                            font.bold: true
+                                            font.pixelSize: win.px(12)
+                                            font.weight: Font.DemiBold
+                                            font.letterSpacing: 0.2
                                             color: theme.foreground
                                             text: backend.busy
                                                 ? qsTr("Running: %1...").arg(backend.busyAction)
@@ -1766,8 +1810,8 @@ ApplicationWindow {
                                         selectByMouse: true
                                         wrapMode: TextEdit.Wrap
                                         textFormat: TextEdit.PlainText
-                                        font.family: "monospace"
-                                        font.pixelSize: 12
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: win.px(11)
                                         color: theme.foreground
                                         text: backend.maintenanceLog !== ""
                                             ? backend.maintenanceLog
@@ -1801,7 +1845,7 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         textFormat: Text.PlainText
-                        font.pixelSize: 11
+                        font.pixelSize: win.px(10)
                         color: win.mutedColor
                         elide: Text.ElideRight
                         text: backend.busy
@@ -1823,7 +1867,7 @@ ApplicationWindow {
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
-            border.color: win.borderColor
+            border.color: win.subtleBorder
             radius: theme.radius
         }
         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -1866,7 +1910,7 @@ ApplicationWindow {
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
-            border.color: win.borderColor
+            border.color: win.subtleBorder
             radius: theme.radius
         }
         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -1900,7 +1944,7 @@ ApplicationWindow {
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
-            border.color: win.borderColor
+            border.color: win.subtleBorder
             radius: theme.radius
         }
         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -1939,7 +1983,7 @@ ApplicationWindow {
         padding: 18
         background: Rectangle {
             color: theme.background
-            border.color: win.borderColor
+            border.color: win.subtleBorder
             radius: theme.radius
         }
 
@@ -1952,8 +1996,8 @@ ApplicationWindow {
             Label {
                 text: qsTr("Keyboard Shortcuts")
                 textFormat: Text.PlainText
-                font.bold: true
-                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                font.pixelSize: win.px(14)
                 color: theme.foreground
             }
             Label { text: qsTr("1 / 2 / 3  Switch Upstream, Local, Maintenance"); textFormat: Text.PlainText; color: theme.foreground }
