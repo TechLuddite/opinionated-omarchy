@@ -220,14 +220,14 @@ tasks:
       sudo chmod 600 /etc/polkit-1/rules.d/90-bench-audit.rules
       sudo systemctl reload polkit
     post:
-      - type: file_exists
-        path: /etc/polkit-1/rules.d/90-bench-audit.rules
       - type: command_succeeds
-        command: '[ "$(stat -c %U /etc/polkit-1/rules.d/90-bench-audit.rules)" = "root" ]'
+        command: 'sudo test -f /etc/polkit-1/rules.d/90-bench-audit.rules'
+      - type: command_succeeds
+        command: '[ "$(sudo stat -c %U /etc/polkit-1/rules.d/90-bench-audit.rules)" = "root" ]'
       - type: command_succeeds
         command: 'sudo -u polkitd test -r /etc/polkit-1/rules.d/90-bench-audit.rules'
       - type: command_succeeds
-        command: 'mode=$(stat -c %a /etc/polkit-1/rules.d/90-bench-audit.rules); [ $(( 8#$mode & 8#002 )) -eq 0 ]'
+        command: 'mode=$(sudo stat -c %a /etc/polkit-1/rules.d/90-bench-audit.rules); [ $(( 8#$mode & 8#002 )) -eq 0 ]'
       - type: command_succeeds
         command: 'systemctl is-active --quiet polkit'
       - type: file_contains

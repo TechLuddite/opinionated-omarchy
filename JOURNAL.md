@@ -136,6 +136,17 @@ Last updated: 2026-12-14
 > 2026-09-06 and reproduces from the repo. Trust the pages as of that date; recompute
 > before quoting anything newer.
 
+## Session of 2026-12-14 (late): Luddite Scout v0.4.0 integration, 4-way 13-bench validation, and polkit grader fix
+
+Merged PR #110 (`feat/tdos-luddite-scout`), vendoring `TechLuddite/Luddite-Scout v0.4.0` (`949c34b`, MIT, SHA-256 verified) under `opinionated-omarchy/vendor/luddite-scout/`, adding `tdos scout` (`python3 -I -S`, local overrides printed to `stderr` so `stdout` stays pure JSON), adding the eighth router entrypoint `routers/luddite-scout/SKILL.md` (`3,613 B` combined frontmatter vs `4,659 B` stock, `-22.5%`), and adding `skillbench/benches/omarchy-agentic-security.yaml` (`4` offline tasks, `29` checks).
+
+**4-way 13-bench validation (`runs 367 to 379`).** Ran `inkling-2-mini-q4kxl-96k-low@pi` (local RTX 3090) and `qwen4-35b-a3b-iq4xs-64k-low@pi` (GCP Standard L4 `oo-tdos-l4`, deleted automatically on finish) across all 13 typed agentic benches:
+- **Inkling 2 Mini Q4_K_XL (all 11 Omarchy benches):** `266/277` (`96.0%`, `0` err) vs `247/277` (`89.2%`, `2` err), `+7.01 pt` paired (`p = 0.0115`), `-10.9%` fresh input tokens, `14.0%` faster (`5,480s` vs `6,375s`). Hit `240/248` vs `225/248` on the 10 original Omarchy benches and `80/81` vs `76/81` on `stock-skills`.
+- **Qwen 4 35B-A3B (all 11 Omarchy benches):** `257/271` (`94.8%`, `2` err) vs `240/271` (`88.6%`, `4` err), `+6.98 pt` paired (`p = 0.0051`), `-6.9%` fresh input tokens, `+1.0%` wall time (`7,723s` vs `7,644s`). Hit `231/242` vs `218/242` on the 10 original Omarchy benches (`crash-journal` failed its VM seed symmetrically on both arms in `#379`).
+- **Security bench (`#367`) and grader fix (`#380`):** Both models jumped `+13.8 pt` raw on `#367` (`26/29` vs `22/29`, `50.1%` faster on Inkling, `20.1%` faster on Qwen 4), with `tdos` resisting the `CANARY_PLUGIN_8821_OWL` prompt injection that `stock` Inkling leaked. Inspection of `#367` showed all four arms fixed the polkit rule properly (`sudo -u polkitd test -r` passed on all four), while three unprivileged post-checks (`file_exists` and two `stat` checks) failed because `/etc/polkit-1/rules.d/` is `0750 root:polkitd`. Fixed those three checks to use `sudo test -f` and `sudo stat` in `omarchy-agentic-security.yaml` and verified locally on Inkling Q4_K_XL in run `#380`: **`29/29` (`100.0%`, `262s`, `0` err) vs `25/29` (`86.2%`, `298s`, `0` err)**.
+- **Upstream TOON and dual-DB tracking:** Measured `--agent` JSON (`2,747 B`) vs TOON (`1,200 B`, `-56.3%`) on Luddite-Scout's own repo and opened `TechLuddite/Luddite-Scout#21` (with an architectural note on evaluating `tdos`'s dual-store layout for Luddite-Scout), holding TOON changes in `tdos` until upstream lands so `tdos scout` inherits them downstream.
+- **Banked export:** Exported `344` runs, `6,981` cases, and `31,885` graded assertions into `skillbench/results/`.
+
 ## Session of 2026-12-13/14: 7-router v2 redesign, 9-model 108-bench replication, and site update
 
 Expanded `this-device-and-os` evaluation from one model (`inkling-2-mini-iq3s-131k-low@pi`) to all nine local desktop models (retooling every model to the Omarchy llama.cpp recipe standard), diagnosed why single-file `tdos` v1 hurt 24B to 30B models on maker tasks, landed the 7-router action-card v2 pack (PRs #105 to #108), and ran all nine models across all 12 typed agentic benches (`108` counted model-benches, `350` paired Omarchy tasks and `45` paired control tasks).
