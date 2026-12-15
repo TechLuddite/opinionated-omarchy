@@ -1,12 +1,12 @@
 # this-device-and-os: the Opinionated Omarchy skill
 
-One thin router skill backed by a dual SQLite FTS5 knowledge engine (`tdos`), replacing the seven stock Omarchy 4.6 skills while adding ranked retrieval over all 790 troubleshooting corpus records, persistent per-machine overrides, hardware discovery snapshots, and a sysadmin logbook.
+One thin router skill backed by a dual SQLite FTS5 knowledge engine (`tdos`), replacing the seven stock Omarchy 4.6 skills while adding ranked retrieval over all 790 troubleshooting corpus records, allowlist-guarded static security review via Luddite Scout (`tdos scout`), persistent per-machine overrides, hardware discovery snapshots, and a sysadmin logbook.
 
-## Unified skill pack (one engine, seven lean entrypoints)
+## Unified skill pack (one engine, eight lean entrypoints)
 
-Omarchy 4.6 installs seven separate agent skills into `/usr/share/omarchy/default/agents/skills/` (`omarchy`, `omarchy-contribute`, `omarchy-diagnose-crash`, `omarchy-make-app`, `omarchy-make-game`, `omarchy-make-plugin`, and `omarchy-make-theme`). Their combined YAML frontmatter is 4,659 bytes, paid on every turn of every session even when the prompt has nothing to do with Omarchy. None of those seven skills covers the 790-record troubleshooting corpus, and none carries local device overrides or a durable log of machine changes.
+Omarchy 4.6 installs seven separate agent skills into `/usr/share/omarchy/default/agents/skills/` (`omarchy`, `omarchy-contribute`, `omarchy-diagnose-crash`, `omarchy-make-app`, `omarchy-make-game`, `omarchy-make-plugin`, and `omarchy-make-theme`). Their combined YAML frontmatter is 4,659 bytes, paid on every turn of every session even when the prompt has nothing to do with Omarchy. None of those seven skills covers the 790-record troubleshooting corpus, none scans untrusted repos or third-party plugins safely, and none carries local device overrides or a durable log of machine changes.
 
-`this-device-and-os` replaces the stock `omarchy` skill with one core router (`569` bytes of frontmatter, `4,438` bytes of body) and pairs it with six compact action-card router stubs under `routers/` (`omarchy-make-game`, `omarchy-make-app`, `omarchy-make-plugin`, `omarchy-make-theme`, `omarchy-diagnose-crash`, and `omarchy-contribute`). Combined frontmatter is 3,186 bytes (`-31.6%` smaller than stock), all seven route into the same `tdos` dual-database CLI so local overrides apply everywhere, and `build_upstream.py` retools all 16 embedded stock markdown docs so no stale `$SKILL_DIR` or `/usr/share/omarchy/default/agents/skills/` paths remain.
+`this-device-and-os` replaces the stock `omarchy` skill with one core router (`569` bytes of frontmatter, `4,652` bytes of body) and pairs it with seven compact action-card router stubs under `routers/` (`omarchy-make-game`, `omarchy-make-app`, `omarchy-make-plugin`, `omarchy-make-theme`, `omarchy-diagnose-crash`, `omarchy-contribute`, and `luddite-scout`). Combined frontmatter is 3,613 bytes (`-22.5%` smaller than stock even with static security review added), all eight route into the same `tdos` dual-database CLI so local overrides apply everywhere, and `build_upstream.py` retools all embedded stock markdown docs so no stale `$SKILL_DIR` or `/usr/share/omarchy/default/agents/skills/` paths remain.
 
 In real `pi 1.8.0` idle canaries (non-Omarchy prompts), the pack stayed quiet and cut fresh input tokens by `-34.3%` on single-file Inkling (run 220) and `-38.2%` on the 7-router pack with Gemma 4 26B (run 270).
 
@@ -29,7 +29,7 @@ TDOS is a reusable backend pattern (thin YAML routers + zero-dependency Python 3
 
 | Database | Location | Lifecycle | Contents |
 | --- | --- | --- | --- |
-| `upstream.db` | `<skill-dir>/data/upstream.db` (11.1 MiB, read-only) | Rebuilt by `build_upstream.py` when the corpus or stock skills change | All 790 corpus records with provenance fields, all 7 Omarchy 4.6.0-1 stock skills (16 docs, 117 FTS5 sections), and 3 embedded scaffold/template assets |
+| `upstream.db` | `<skill-dir>/data/upstream.db` (11.2 MiB, read-only) | Rebuilt by `build_upstream.py` when the corpus or embedded skills change | All 790 corpus records with provenance fields, all 7 Omarchy 4.6.0-1 stock skills plus vendored `luddite-scout` (18 docs, 126 FTS5 sections), and 4 embedded assets (`scaffold`, `templates.md`, `template.html`, `luddite-scout/scout`) |
 | `local.db` | `~/.local/share/this-device-and-os/local.db` | Rebuilt automatically from append-only `local.jsonl` beside it | Machine-specific `override` rules, `device` hardware/OS snapshots, and `logbook` entries recording durable system changes |
 
 Three design rules keep the retrieval fast and honest:
@@ -46,7 +46,8 @@ Three design rules keep the retrieval fast and honest:
 | Search stock skills, corpus, and local entries | `tdos search "<symptom or topic>" [--source corpus\|skills\|local]` |
 | Read one full corpus record with provenance and danger | `tdos get <slug-or-id> [-v]` |
 | Read a stock skill guide or section | `tdos skill <name> [topic] [section]` (`--toc`, `--full`) |
-| Unpack embedded app scaffold or game template | `tdos scaffold <name> "<Display Name>"` or `tdos asset <key> <dest>` |
+| Unpack embedded app scaffold, game template, or `scout` | `tdos scaffold <name> "<Display Name>"` or `tdos asset <key> <dest>` |
+| Static security review of an untrusted repo or plugin (`S1` to `S7`, allowlist-guarded) | `tdos scout --dir <path>` or `tdos scout <owner/repo>` (`--full` for human terminal) |
 | Record read-only hardware and OS snapshot | `tdos discover --save` |
 | Import a `this-device` folder (for example, handheld or server quirks) | `tdos import-device <dir>` |
 | Manage overrides and sysadmin logbook | `tdos override add\|list\|remove` and `tdos log add\|list` |
@@ -60,7 +61,7 @@ Three design rules keep the retrieval fast and honest:
 cd opinionated-omarchy
 python3 build_upstream.py
 ./tests/run.sh
-./install.sh            # links this-device-and-os + 6 routers into user agent skill dirs and ~/.local/bin/tdos
+./install.sh            # links this-device-and-os + 7 routers into user agent skill dirs and ~/.local/bin/tdos
 ./install.sh --uninstall # restores stock Omarchy skill links
 ```
 

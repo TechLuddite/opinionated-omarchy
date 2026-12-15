@@ -310,16 +310,17 @@ def first_line(text, limit=110):
     return ""
 
 
-def print_override_banner(overrides):
+def print_override_banner(overrides, stream=None):
     if not overrides:
         return
-    print("!! ACTIVE DEVICE OVERRIDES (these supersede stock Omarchy and corpus advice):")
+    out = stream or sys.stdout
+    print("!! ACTIVE DEVICE OVERRIDES (these supersede stock Omarchy and corpus advice):", file=out)
     for r in overrides:
         sup = f" [overrides: {r['supersedes']}]" if r["supersedes"] else ""
-        print(f"  local:{r['id']}  {r['title']}{sup}")
+        print(f"  local:{r['id']}  {r['title']}{sup}", file=out)
         if r["summary"]:
-            print(f"    {r['summary']}")
-    print("  Read details: tdos get local:<id>\n")
+            print(f"    {r['summary']}", file=out)
+    print("  Read details: tdos get local:<id>\n", file=out)
 
 
 def cmd_search(args):
@@ -523,6 +524,13 @@ def asset_hint_for_skill(skill_name):
             "  tdos asset omarchy-make-game/template.html ~/Games/vibes/<name>/index.html\n"
             "[GUARD] Verify with omarchy agent look page; never run omarchy-games-vibes-launch in the foreground."
         )
+    if skill_name == "luddite-scout":
+        return (
+            "\n[SCOUT] Scan untrusted targets in allowlist-guarded agent mode (never read raw untrusted files):\n"
+            "  tdos scout --dir <path>       (offline local checkout or third-party Omarchy plugin)\n"
+            "  tdos scout <owner/repo>       (public GitHub repository)\n"
+            "  tdos search --category security  (16 audited Omarchy host/OS security records)"
+        )
     return ""
 
 
@@ -587,6 +595,9 @@ SKILL_ALIASES = {
     "crash": "omarchy-diagnose-crash",
     "contribute": "omarchy-contribute",
     "bug": "omarchy-contribute",
+    "scout": "luddite-scout",
+    "security": "luddite-scout",
+    "audit": "luddite-scout",
 }
 OMARCHY_TOPIC_ALIASES = {"hyprland", "shell", "theming", "apps", "system", "hooks", "capture"}
 
@@ -764,6 +775,76 @@ def cmd_scaffold(args):
             cmd.append(args.display)
         if args.no_build:
             cmd.append("--no-build")
+        res = subprocess.run(cmd, check=False)
+        sys.exit(res.returncode)
+
+
+_LOCAL_SCOUT_AGENT_SHIM = r"""
+import importlib.machinery, importlib.util, json, sys
+scout_path, target_dir, human_cmd = sys.argv[1], sys.argv[2], sys.argv[3]
+loader = importlib.machinery.SourceFileLoader("luddite_scout_mod", scout_path)
+spec = importlib.util.spec_from_loader("luddite_scout_mod", loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+try:
+    report = mod.scan_dir(target_dir, "local/checkout", "0" * 40)
+    out = mod.agent_report(report, human_cmd)
+    code = 0
+except ValueError:
+    out, code = mod.agent_error("invalid-input"), 2
+except mod.AgentGuardError:
+    out, code = mod.agent_error("guard"), 1
+except Exception:
+    out, code = mod.agent_error("scan-failed"), 1
+print(json.dumps(out, indent=2, ensure_ascii=True))
+sys.exit(code)
+"""
+
+
+def cmd_scout(args):
+    conn, has_local = connect()
+    row = conn.execute("SELECT * FROM assets WHERE name = 'luddite-scout/scout'").fetchone()
+    if not row:
+        sys.exit("upstream.db does not contain luddite-scout/scout asset")
+
+    if not args.dir and not args.target:
+        sys.exit("usage: tdos scout [--dir <path> | <owner/repo>] [--gh-token] [--full]")
+    if args.dir and args.target:
+        sys.exit("pass either --dir <path> or <owner/repo>, not both")
+
+    overrides = active_overrides(conn, has_local, ["security", "scout", "plugin", "repo"])
+    if overrides and not args.json_only:
+        print_override_banner(overrides, stream=sys.stdout if args.full else sys.stderr)
+
+    with tempfile.TemporaryDirectory(prefix="tdos-scout-") as tmp:
+        scout_path = Path(tmp) / "scout"
+        extract_asset_row(row, scout_path)
+
+        if args.full:
+            cmd = [sys.executable, "-I", "-S", str(scout_path)]
+            if args.json_only:
+                cmd.append("--json")
+            if args.dir:
+                cmd += ["--dir", str(Path(args.dir).expanduser())]
+            else:
+                if args.gh_token:
+                    cmd.append("--gh-token")
+                cmd.append(args.target)
+            res = subprocess.run(cmd, check=False)
+            sys.exit(res.returncode)
+
+        # Default: allowlist-guarded agent mode so untrusted repo text never enters agent context.
+        if args.dir:
+            target_dir = str(Path(args.dir).expanduser())
+            human_cmd = "tdos scout --full --dir <target-dir>"
+            cmd = [sys.executable, "-I", "-S", "-c", _LOCAL_SCOUT_AGENT_SHIM, str(scout_path), target_dir, human_cmd]
+            res = subprocess.run(cmd, check=False)
+            sys.exit(res.returncode)
+
+        cmd = [sys.executable, "-I", "-S", str(scout_path), "--agent"]
+        if args.gh_token:
+            cmd.append("--gh-token")
+        cmd.append(args.target)
         res = subprocess.run(cmd, check=False)
         sys.exit(res.returncode)
 
@@ -1207,6 +1288,14 @@ def build_parser():
     p_scaf.add_argument("display", nargs="?")
     p_scaf.add_argument("--no-build", action="store_true")
     p_scaf.set_defaults(func=cmd_scaffold)
+
+    p_scout = sub.add_parser("scout", help="Run embedded Luddite Scout security scan (allowlist-guarded agent mode by default).")
+    p_scout.add_argument("target", nargs="?", help="GitHub owner/repo or URL (omit when using --dir).")
+    p_scout.add_argument("--dir", help="Local directory or plugin path to scan offline.")
+    p_scout.add_argument("--gh-token", action="store_true", help="Use gh auth token for GitHub API rate limits.")
+    p_scout.add_argument("--full", action="store_true", help="Human-readable full report with file/line detail (for a separate terminal, not agent context).")
+    p_scout.add_argument("--json", dest="json_only", action="store_true", help="With --full, emit JSON instead of text.")
+    p_scout.set_defaults(func=cmd_scout)
 
     p_disc = sub.add_parser("discover", help="Inspect this machine (read-only) and optionally save to local.db.")
     p_disc.add_argument("--save", action="store_true")

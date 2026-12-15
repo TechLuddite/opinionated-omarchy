@@ -532,7 +532,7 @@ def record_page(r, cats, corpus):
 CARD_BLURB = {
     "skill": "7-router pack (3,186 B, -31.6% vs stock) + dual SQLite FTS5 CLI (tdos), 790-record corpus search, local overrides and sysadmin logbook.",
     "results": "9-model, 108-bench v2 replication (+5.3 pt paired lift, 8/9 positive, -25.2% fresh tokens), plus chat-lane and stock-vs-none series.",
-    "skillbench": "24 bench specs, 6 general-Linux controls, typed desktop TUI harness and dual-GPU simultaneous runner.",
+    "skillbench": "25 bench specs, 6 general-Linux controls, typed desktop TUI harness and dual-GPU simultaneous runner.",
     "research-readme": "13 categories, 2,443 sources, adversarial audit statuses, danger flags and live VM validation notes.",
     "models": "Which 4 of 14 local models clear the agentic gate, plus RTX 3090 VRAM and latency profiles.",
     "zen": "Cloud gateway terrain, cost estimates and six silent failure modes caught during runs.",

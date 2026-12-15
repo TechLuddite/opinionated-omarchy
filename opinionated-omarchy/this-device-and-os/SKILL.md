@@ -27,7 +27,8 @@ Before creating files, writing QML/C++/HTML, changing config, or running diagnos
 | New three.js browser game in Game Vibes (`~/Games/vibes/`) | `"$TDOS" skill omarchy-make-game` then `"$TDOS" asset omarchy-make-game/template.html ~/Games/vibes/<name>/index.html` |
 | Core dump, segfault, or crash diagnosis | `"$TDOS" skill omarchy-diagnose-crash` |
 | Upstream bug report, feature request, or PR | `"$TDOS" skill omarchy-contribute` |
-| Troubleshooting symptoms, hardware, boot, pacman, oomd, GPU, audio | `"$TDOS" search "<symptom>"` then `"$TDOS" get <id>` |
+| Untrusted repo, PR, or third-party plugin security review | `"$TDOS" scout --dir <path>` or `"$TDOS" scout <owner/repo>` (checks guide: `"$TDOS" skill luddite-scout`) |
+| Troubleshooting symptoms, security traps, hardware, boot, pacman, oomd, GPU, audio | `"$TDOS" search "<symptom>"` (or `--category security`) then `"$TDOS" get <id>` |
 
 Never guess paths or invent starter files from memory (such as `waybar`, `theme.toml`, custom Python games, or raw CMake apps): every Omarchy theme, plugin, app, game, crash report, and bug report has a strict schema inside `tdos skill`.
 
